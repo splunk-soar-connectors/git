@@ -77,7 +77,7 @@ def rename_file(
                 f"File '{params.new_file_path}' already exists in the local repository"
             )
         destination.parent.mkdir(parents=True, exist_ok=True)
-        repo.git.mv("--", params.old_file_path, params.new_file_path)
+        repo.git.mv("--", str(source), str(destination))
     except Exception as exc:
         raise ActionFailure(f"Unable to rename file: {exc}") from exc
     soar.set_message(
@@ -86,6 +86,6 @@ def rename_file(
     return RenameFileOutput(
         repo_name=config.repo_name or "",
         repo_dir=str(repo_dir),
-        old_file_path=params.old_file_path,
-        new_file_path=params.new_file_path,
+        old_file_path=source.relative_to(repo_dir).as_posix(),
+        new_file_path=destination.relative_to(repo_dir).as_posix(),
     )

@@ -162,3 +162,25 @@ def test_rename_rejects_missing_untracked_and_existing_destination(checkout, soa
                 asset,
             )
     assert (root / "tracked.txt").exists()
+
+
+def test_transport_guard_separators_preserve_literal_whitespace(checkout, soar):
+    repo, asset = checkout
+    root = Path(repo.working_tree_dir)
+    (root / " file.txt ").write_text("literal name")
+    repo.index.add([" file.txt "])
+    repo.index.commit("whitespace fixture")
+    # This guarded value survives SOAR BaseConnector's inherited string trim.
+    source = "./ file.txt /"
+    assert source.strip() == source
+    result = get_file(GetFileParams(file_path=source), soar, asset)
+    assert result.contents == "literal name"
+    assert result.file_path == " file.txt "
+    destination = "./ renamed.txt /"
+    result = rename_file(
+        RenameFileParams(old_file_path=source, new_file_path=destination), soar, asset
+    )
+    assert result.old_file_path == " file.txt "
+    assert result.new_file_path == " renamed.txt "
+    assert (root / " renamed.txt ").read_text() == "literal name"
+    assert not (root / " file.txt ").exists()

@@ -80,7 +80,7 @@ def get_file(params: GetFileParams, soar: SOARClient, asset: Asset) -> GetFileOu
         result = GetFileOutput(
             repo_name=config.repo_name or "",
             repo_dir=str(repo_dir),
-            file_path=params.file_path,
+            file_path=target.relative_to(repo_dir).as_posix(),
             file_name=target.name,
             is_binary=is_binary,
         )

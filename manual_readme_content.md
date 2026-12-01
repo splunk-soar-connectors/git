@@ -106,3 +106,10 @@ accept `repo_name` to select another checkout in this connector's state director
 
 For Add File and Update File, a supplied vault file takes precedence over
 inline contents even when its size is zero.
+
+SOAR trims whitespace at the beginning and end of string action parameters
+before dispatch. To address a filename with significant trailing whitespace,
+append `/` to its relative path (for example, `folder/ name.txt /`). Use `./`
+at the start when the first component begins with whitespace. The file actions
+normalize these path separators while preserving whitespace within filename
+components. Returned file paths identify the actual repository entry.
