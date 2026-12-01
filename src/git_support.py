@@ -141,8 +141,7 @@ def file_bytes(vault: Vault, vault_id: str | None, contents: str | None) -> byte
             raise ValueError("Unable to get vault file")
         with attachments[0].open("rb") as source:
             vault_data = source.read()
-        if vault_data:
-            data = vault_data
+        data = vault_data
     if isinstance(data, str):
         try:
             data = ast.literal_eval(f'"{data}"').encode()

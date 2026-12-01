@@ -45,3 +45,19 @@ def repo_file(root: Path, repo_name: str, file_path: str) -> Path:
     if not candidate.is_relative_to(repo):
         raise ValueError("Path outside git repository")
     return candidate
+
+
+def repository_entry(repo: Path, file_path: str, *, allow_root: bool = False) -> Path:
+    """Validate a literal relative name, including its significant whitespace."""
+    if allow_root and file_path in {"", "/"}:
+        return repo
+    relative = Path(file_path)
+    if not file_path or relative.is_absolute():
+        raise ValueError("Path must be relative to the git repository")
+    candidate = repo / relative
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(repo) or resolved == repo:
+        raise ValueError("Path outside git repository")
+    if ".git" in relative.parts or ".git" in resolved.relative_to(repo).parts:
+        raise ValueError("Cannot access Git metadata")
+    return candidate

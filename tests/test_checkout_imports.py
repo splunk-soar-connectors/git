@@ -46,7 +46,7 @@ from soar_sdk.cli.manifests.processors import ManifestProcessor
 processor = ManifestProcessor("manifest.json")
 manifest = processor.build().to_json_manifest()
 assert manifest["main_module"] == "src.app:app"
-assert len(manifest["actions"]) == 14
+assert len(manifest["actions"]) == 17
 
 import git
 
@@ -90,6 +90,6 @@ print(json.dumps({"actions": len(manifest["actions"]), "git_operations": "passed
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout.splitlines()[-1]) == {
-        "actions": 14,
+        "actions": 17,
         "git_operations": "passed",
     }

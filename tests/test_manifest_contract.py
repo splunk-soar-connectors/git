@@ -36,7 +36,10 @@ def test_published_action_identity_flags_and_rendering():
     metadata = action_metadata()
     legacy_ids = {action["identifier"] for action in legacy["actions"]}
     assert set(metadata) == (legacy_ids - {"test_asset_connectivity"}) | {
-        "test_connectivity"
+        "test_connectivity",
+        "list_files",
+        "get_file",
+        "rename_file",
     }
     for action in legacy["actions"]:
         identifier = action["identifier"]
@@ -113,3 +116,32 @@ def test_native_table_columns_match_app_tests_declaration():
         assert [field["column_name"].upper() for field in columns] == case["widget"][
             "columns"
         ], name
+
+
+def test_new_file_actions_match_reviewed_contract():
+    contract = json.loads(
+        Path(__file__).with_name("file_actions_contract.json").read_text()
+    )
+    metadata = action_metadata()
+    for action in contract:
+        current = metadata[action["identifier"]]
+        assert current["action"] == action["action"]
+        assert current["read_only"] == action["read_only"]
+        assert current["type"] == action["type"]
+        assert current["render"]["type"] == "table"
+        assert set(current["parameters"]) == set(action["parameters"])
+        for key, expected in action["parameters"].items():
+            actual = current["parameters"][key]
+            for field in ("data_type", "default", "value_list"):
+                assert actual.get(field) == expected.get(field), (
+                    action["identifier"],
+                    key,
+                    field,
+                )
+            assert actual.get("required", False) == expected.get("required", False)
+        actual_outputs = {field["data_path"]: field for field in current["output"]}
+        for expected in action["output"]:
+            path = expected["data_path"]
+            if path.startswith(("action_result.data.", "action_result.summary.")):
+                assert path in actual_outputs, (action["identifier"], path)
+                assert actual_outputs[path]["data_type"] == expected["data_type"]

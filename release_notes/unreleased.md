@@ -8,3 +8,6 @@
 
 * Added native table columns for action data, parameters, and SSH summaries; status and message remain available on action results. Native table column order follows the SDK model declarations.
 * Restored the Git Status success message while preserving raw Git output in the result data.
+
+* Added List Files, Get File, and Rename File using native SDK tables, preserving literal filename whitespace and excluding Git metadata and escaping paths. Regex filtering has a one-second total matching budget.
+* Preserved empty vault files and original binary/BOM bytes when adding or updating files; Get File supports byte-preserving vault export.

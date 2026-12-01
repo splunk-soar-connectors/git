@@ -97,6 +97,26 @@ If you do connect with SSH, both the username and password parameters will be ig
   - In previous version, repo was saved as **reponame** In the new version, repo will be saved
     as **\_**
 
+## Local repository files
+
+List Files includes tracked and untracked entries, with optional recursion,
+entry-type filters, and name regex filtering. Git metadata and paths escaping
+the repository are excluded. Patterns are limited to 200 characters and a
+one-second total matching budget; a timeout fails the action.
+
+Get File returns UTF-8 text with a UTF-8 BOM removed. NUL-containing files or
+invalid UTF-8 are exported to the vault automatically. `save_to_vault` exports
+any file without changing its bytes, including an empty file or BOM.
+`vault_filename` selects the vault display name.
+
+Rename File moves a tracked file with `git mv` and stages the rename, creating
+destination directories as needed. Existing destinations are rejected. The
+three file actions preserve significant whitespace in relative paths. They
+accept `repo_name` to select another checkout in this connector's state directory.
+
+For Add File and Update File, a supplied vault file takes precedence over
+inline contents even when its size is zero.
+
 ### Configuration variables
 
 This table lists the configuration variables required to operate Git. These variables are specified when configuring a Git asset in Splunk SOAR.
@@ -125,7 +145,10 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 [git push](#action-git-push) - Push commits to the remote server <br>
 [git pull](#action-git-pull) - Pull the repo <br>
 [delete repo](#action-delete-repo) - Delete a cloned repository <br>
-[clone repo](#action-clone-repo) - Clone the repo
+[clone repo](#action-clone-repo) - Clone the repo <br>
+[list files](#action-list-files) - List files and directories in a local repository <br>
+[get file](#action-get-file) - Retrieve a local repository file as text or save it to the vault <br>
+[rename file](#action-rename-file) - Rename or move a tracked file in a local repository and stage the change
 
 ## action: 'test connectivity'
 
@@ -514,6 +537,121 @@ action_result.parameter.branch | string | `github branch` `gitlab branch` `bitbu
 action_result.data.\*.branch_name | string | | master |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
+
+## action: 'list files'
+
+List files and directories in a local repository
+
+Type: **investigate** <br>
+Read only: **True**
+
+Lists local tracked and untracked entries, excluding Git metadata and paths outside the repository. Regex filtering matches entry names. Directory entries have tracked=false because Git tracks files. Regex evaluation has a one-second total matching budget; exceeding it fails the action.
+
+#### Action Parameters
+
+PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
+--------- | -------- | ----------- | ---- | --------
+**repo_name** | optional | Local repository name | string | |
+**file_path** | optional | Directory path relative to the repository | string | `file path` |
+**recursive** | optional | Include entries in subdirectories | boolean | |
+**name_regex** | optional | Regular expression matching entry names (one second total matching budget) | string | |
+**filter_type** | optional | Entry types to include | string | |
+
+#### Action Output
+
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.repo_name | string | | |
+action_result.parameter.file_path | string | `file path` | |
+action_result.parameter.recursive | boolean | | |
+action_result.parameter.name_regex | string | | |
+action_result.parameter.filter_type | string | | |
+action_result.data.\*.repo_name | string | | |
+action_result.data.\*.repo_dir | string | `file path` | |
+action_result.data.\*.search_path | string | | |
+action_result.data.\*.files.\*.name | string | | |
+action_result.data.\*.files.\*.path | string | `file path` | |
+action_result.data.\*.files.\*.type | string | | |
+action_result.data.\*.files.\*.tracked | boolean | | True False |
+action_result.data.\*.files.\*.size_bytes | numeric | | |
+action_result.summary.total_files | numeric | | |
+action_result.summary.total_directories | numeric | | |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
+
+## action: 'get file'
+
+Retrieve a local repository file as text or save it to the vault
+
+Type: **investigate** <br>
+Read only: **True**
+
+Returns UTF-8 text with any UTF-8 BOM removed. Files containing NUL bytes or invalid UTF-8 are saved to the vault automatically. save_to_vault also saves text files, preserving their original bytes. vault_filename overrides the vault display name.
+
+#### Action Parameters
+
+PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
+--------- | -------- | ----------- | ---- | --------
+**repo_name** | optional | Local repository name | string | |
+**file_path** | required | File path relative to the repository | string | `file path` |
+**save_to_vault** | optional | Save the file to the vault instead of returning text | boolean | |
+**vault_filename** | optional | Filename to use in the vault | string | |
+
+#### Action Output
+
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.repo_name | string | | |
+action_result.parameter.file_path | string | `file path` | |
+action_result.parameter.save_to_vault | boolean | | |
+action_result.parameter.vault_filename | string | | |
+action_result.data.\*.repo_name | string | | |
+action_result.data.\*.repo_dir | string | `file path` | |
+action_result.data.\*.file_path | string | `file path` | |
+action_result.data.\*.file_name | string | | |
+action_result.data.\*.contents | string | | |
+action_result.data.\*.vault_id | string | `vault id` | |
+action_result.data.\*.vault_filename | string | | |
+action_result.data.\*.is_binary | boolean | | True False |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
+
+## action: 'rename file'
+
+Rename or move a tracked file in a local repository and stage the change
+
+Type: **generic** <br>
+Read only: **False**
+
+Moves a tracked file using git mv. Creates missing destination directories. The destination must not exist and both paths must remain within the repository. Git metadata cannot be renamed.
+
+#### Action Parameters
+
+PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
+--------- | -------- | ----------- | ---- | --------
+**repo_name** | optional | Local repository name | string | |
+**old_file_path** | required | Current file path relative to the repository | string | `file path` |
+**new_file_path** | required | Destination path relative to the repository | string | `file path` |
+
+#### Action Output
+
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.repo_name | string | | |
+action_result.parameter.old_file_path | string | `file path` | |
+action_result.parameter.new_file_path | string | `file path` | |
+action_result.data.\*.repo_name | string | | |
+action_result.data.\*.repo_dir | string | `file path` | |
+action_result.data.\*.old_file_path | string | `file path` | |
+action_result.data.\*.new_file_path | string | `file path` | |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 

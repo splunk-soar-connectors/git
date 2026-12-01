@@ -86,3 +86,23 @@ If you do connect with SSH, both the username and password parameters will be ig
 
   - In previous version, repo was saved as **reponame** In the new version, repo will be saved
     as **\_**
+
+## Local repository files
+
+List Files includes tracked and untracked entries, with optional recursion,
+entry-type filters, and name regex filtering. Git metadata and paths escaping
+the repository are excluded. Patterns are limited to 200 characters and a
+one-second total matching budget; a timeout fails the action.
+
+Get File returns UTF-8 text with a UTF-8 BOM removed. NUL-containing files or
+invalid UTF-8 are exported to the vault automatically. `save_to_vault` exports
+any file without changing its bytes, including an empty file or BOM.
+`vault_filename` selects the vault display name.
+
+Rename File moves a tracked file with `git mv` and stages the rename, creating
+destination directories as needed. Existing destinations are rejected. The
+three file actions preserve significant whitespace in relative paths. They
+accept `repo_name` to select another checkout in this connector's state directory.
+
+For Add File and Update File, a supplied vault file takes precedence over
+inline contents even when its size is zero.

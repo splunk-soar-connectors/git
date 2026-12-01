@@ -21,6 +21,9 @@ from .clone_repo import CloneRepoOutput, CloneRepoParams, clone_repo
 from .commit import GitCommitOutput, GitCommitParams, git_commit
 from .delete_clone import DeleteRepoOutput, DeleteRepoParams, delete_clone
 from .delete_file import DeleteFileOutput, DeleteFileParams, delete_file
+from .get_file import GetFileOutput, GetFileParams, get_file
+from .rename_file import RenameFileOutput, RenameFileParams, rename_file
+from .list_files import ListFilesOutput, ListFilesParams, ListFilesSummary, list_files
 from .list_repos import ListReposOutput, ListReposSummary, list_repos
 from .pull import GitPullOutput, git_pull
 from .push import GitPushOutput, GitPushParams, git_push
@@ -140,6 +143,37 @@ def register_actions(app: App) -> App:
         params_class=CloneRepoParams,
         output_class=CloneRepoOutput,
         read_only=True,
+        render_as="table",
+    )
+    app.register_action(
+        list_files,
+        description="List files and directories in a local repository",
+        verbose="Lists local tracked and untracked entries, excluding Git metadata and paths outside the repository. Regex filtering matches entry names. Directory entries have tracked=false because Git tracks files. Regex evaluation has a one-second total matching budget; exceeding it fails the action.",
+        action_type="investigate",
+        read_only=True,
+        params_class=ListFilesParams,
+        output_class=ListFilesOutput,
+        summary_type=ListFilesSummary,
+        render_as="table",
+    )
+    app.register_action(
+        get_file,
+        description="Retrieve a local repository file as text or save it to the vault",
+        verbose="Returns UTF-8 text with any UTF-8 BOM removed. Files containing NUL bytes or invalid UTF-8 are saved to the vault automatically. save_to_vault also saves text files, preserving their original bytes. vault_filename overrides the vault display name.",
+        action_type="investigate",
+        read_only=True,
+        params_class=GetFileParams,
+        output_class=GetFileOutput,
+        render_as="table",
+    )
+    app.register_action(
+        rename_file,
+        description="Rename or move a tracked file in a local repository and stage the change",
+        verbose="Moves a tracked file using git mv. Creates missing destination directories. The destination must not exist and both paths must remain within the repository. Git metadata cannot be renamed.",
+        action_type="generic",
+        read_only=False,
+        params_class=RenameFileParams,
+        output_class=RenameFileOutput,
         render_as="table",
     )
     return app
