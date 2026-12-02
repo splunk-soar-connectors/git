@@ -14,6 +14,7 @@
 """Register ordinary Git connector actions and their published metadata."""
 
 from soar_sdk.app import App
+from soar_sdk.action_results import ActionOutput
 
 from .add_file import AddFileOutput, AddFileParams, add_file
 from .branch import GitCheckoutOutput, GitCheckoutParams, git_checkout
@@ -40,6 +41,8 @@ def register_actions(app: App) -> App:
         read_only=False,
         verbose="This action will generate a new RSA key pair to enable connecting via SSH. It will return the public key, which you should add to the repo that you wish to connect to.",
         params_class=ConfigureSshParams,
+        # SDK 8 requires an ActionOutput schema; this handler returns ActionResult.
+        output_class=ActionOutput,
         summary_type=ConfigureSshSummary,
         render_as="table",
     )

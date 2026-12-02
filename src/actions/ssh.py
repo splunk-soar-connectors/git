@@ -32,9 +32,7 @@ class ConfigureSshSummary(ActionOutput):
     )
 
 
-def configure_ssh(
-    params: ConfigureSshParams, soar: SOARClient, asset: Asset
-) -> ActionOutput:
+def configure_ssh(params: ConfigureSshParams, soar: SOARClient, asset: Asset):
     del asset
     key_dir = contained_path(app_state_dir(), f".ssh-{soar.get_asset_id()}")
     private_key = key_dir / "id_rsa"
@@ -47,8 +45,9 @@ def configure_ssh(
             message="RSA Key already exists",
             param={"force_new": params.force_new},
         )
-        with contextlib.suppress(OSError):
-            action_result.set_summary({"rsa_pub_key": public_key.read_bytes()})
+        with contextlib.suppress(OSError, UnicodeError):
+            summary = ConfigureSshSummary(rsa_pub_key=public_key.read_text())
+            action_result.set_summary(summary.model_dump())
         return action_result
 
     if private_key.exists() and force_new:
@@ -78,6 +77,11 @@ def configure_ssh(
         raise ActionFailure(f"Error adding file to vault: {exc}") from exc
 
     public_text = pub.decode()
-    soar.set_summary(ConfigureSshSummary(rsa_pub_key=public_text))
-    soar.set_message(f"Rsa pub key: {public_text}")
-    return ActionOutput()
+    summary = ConfigureSshSummary(rsa_pub_key=public_text)
+    action_result = ActionResult(
+        status=True,
+        message=f"Rsa pub key: {public_text}",
+        param=params.model_dump(),
+    )
+    action_result.set_summary(summary.model_dump())
+    return action_result

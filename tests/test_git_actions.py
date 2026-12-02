@@ -32,6 +32,7 @@ from src.actions.push import GitPushParams, git_push
 from src.actions.ssh import ConfigureSshParams, configure_ssh
 from src.actions.status import git_status
 from src.actions.update_file import UpdateFileParams, update_file
+from src.app import create_git_connector_app
 from src.asset import Asset
 from src.state import contained_path, repo_file
 from src.test_connectivity import run_test_connectivity
@@ -123,7 +124,18 @@ def test_ssh_existing_key_returns_legacy_failure_summary(state_root, soar):
     result = configure_ssh(ConfigureSshParams(force_new=False), soar, Asset())
     assert result.get_status() is False
     assert result.get_message() == "RSA Key already exists"
-    assert result.get_summary()["rsa_pub_key"] == public_key
+    assert result.get_summary()["rsa_pub_key"] == public_key.decode()
+    assert result.get_data() == []
+
+    app = create_git_connector_app()
+    try:
+        handler = app.actions_manager.get_action("configure_ssh")
+        assert handler(ConfigureSshParams(force_new=False), asset=Asset()) is False
+        stored = app.actions_manager.get_action_results()[-1]
+        assert stored.get_summary() == {"rsa_pub_key": public_key.decode()}
+        assert stored.get_data() == []
+    finally:
+        app.soar_client.client.close()
 
 
 def test_status_keeps_unstaged_deletion_and_full_filename(checkout, soar):
