@@ -4,7 +4,7 @@ Publisher: Splunk <br>
 Connector Version: 6.0.1 <br>
 Product Vendor: Generic <br>
 Product Name: Git <br>
-Minimum Product Version: 6.3.0
+Minimum Product Version: 7.0.0
 
 This app integrates with git and supports common git actions
 
@@ -112,7 +112,8 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 
 ### Supported Actions
 
-[test connectivity](#action-test-connectivity) - Validate credentials provided for connectivity <br>
+[test connectivity](#action-test-connectivity) - test connectivity <br>
+[on poll](#action-on-poll) - Schedule regular cloning of a repository <br>
 [configure ssh](#action-configure-ssh) - Create an RSA Key pair for SSH connectivity <br>
 [list repos](#action-list-repos) - List repos configured/pulled <br>
 [update file](#action-update-file) - Update (overwrite) contents of a file in the working directory <br>
@@ -124,15 +125,16 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 [git push](#action-git-push) - Push commits to the remote server <br>
 [git pull](#action-git-pull) - Pull the repo <br>
 [delete repo](#action-delete-repo) - Delete a cloned repository <br>
-[clone repo](#action-clone-repo) - Clone the repo <br>
-[on poll](#action-on-poll) - Schedule regular cloning of a repository
+[clone repo](#action-clone-repo) - Clone the repo
 
 ## action: 'test connectivity'
 
-Validate credentials provided for connectivity
+test connectivity
 
 Type: **test** <br>
 Read only: **True**
+
+Basic test for app.
 
 #### Action Parameters
 
@@ -140,7 +142,39 @@ No parameters are required for this action
 
 #### Action Output
 
-No Output
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
+
+## action: 'on poll'
+
+Schedule regular cloning of a repository
+
+Type: **ingest** <br>
+Read only: **False**
+
+For regular cloning of a specified repository.
+
+#### Action Parameters
+
+PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
+--------- | -------- | ----------- | ---- | --------
+**repo_url** | optional | Repository URL | string | `github repo` `gitlab repo` `bitbucket repo` `git repo` |
+**branch** | optional | Branch | string | `github branch` `gitlab branch` `bitbucket branch` `git branch` |
+
+#### Action Output
+
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.repo_url | string | `github repo` `gitlab repo` `bitbucket repo` `git repo` | |
+action_result.parameter.branch | string | `github branch` `gitlab branch` `bitbucket branch` `git branch` | |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
 
 ## action: 'configure ssh'
 
@@ -161,11 +195,10 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.force_new | boolean | | True False |
-action_result.data | string | | |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.force_new | boolean | | |
 action_result.summary.rsa_pub_key | string | | ssh-rsa <key> |
-action_result.message | string | | Rsa pub key |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -184,11 +217,11 @@ No parameters are required for this action
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.data.\*.repo_dirs | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
-action_result.data.\*.repos | string | | test_repo |
-action_result.summary.total_repos | numeric | | 2 |
-action_result.message | string | | Total repos: 2 |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.data.\*.repo_dirs.\* | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
+action_result.data.\*.repos.\* | string | | test_repo |
+action_result.summary.total_repos | numeric | | |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -213,15 +246,14 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.contents | string | | Contents to write in the file |
-action_result.parameter.file_path | string | `file path` | b |
-action_result.parameter.vault_id | string | `vault id` | 75881c96a30cd1f07d596059388368836b6b1b74 |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.file_path | string | `file path` | |
+action_result.parameter.contents | string | | |
+action_result.parameter.vault_id | string | `vault id` | |
 action_result.data.\*.file_path | string | `file path` | b |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
-action_result.summary | string | | |
-action_result.message | string | | File file1 updated successfully |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -240,17 +272,26 @@ No parameters are required for this action
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
+action_result.status | string | | success failure |
+action_result.message | string | | |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
-action_result.data.\*.staged.deleted | string | `file path` | deleted_file |
-action_result.data.\*.staged.modified | string | `file path` | modified_file |
-action_result.data.\*.staged.new_file | string | `file path` | new_file |
-action_result.data.\*.staged.renamed | string | | old_file -> new_file |
-action_result.data.\*.str | string | | On branch master Your branch is up-to-date with 'origin/master'. nothing to commit, working directory clean |
-action_result.data.\*.unstaged.modified | string | `file path` | modified_file |
-action_result.data.\*.untracked_files | string | `file path` | untracked_file |
-action_result.summary.status | string | | Your branch is up-to-date with 'origin/master'. |
-action_result.message | string | | Status: Your branch is up-to-date with 'origin/master'. |
+action_result.data.\*.staged.U.\* | string | `file path` | conflicted_file |
+action_result.data.\*.staged.T.\* | string | `file path` | type_changed_file |
+action_result.data.\*.staged.C.\* | string | `file path` | copied_file |
+action_result.data.\*.staged.deleted.\* | string | `file path` | deleted_file |
+action_result.data.\*.staged.modified.\* | string | `file path` | modified_file |
+action_result.data.\*.staged.new_file.\* | string | `file path` | new_file |
+action_result.data.\*.staged.renamed.\* | string | | old_file -> new_file |
+action_result.data.\*.output | string | | On branch master Your branch is up-to-date with 'origin/master'. nothing to commit, working directory clean |
+action_result.data.\*.unstaged.U.\* | string | `file path` | conflicted_file |
+action_result.data.\*.unstaged.T.\* | string | `file path` | type_changed_file |
+action_result.data.\*.unstaged.C.\* | string | `file path` | copied_file |
+action_result.data.\*.unstaged.deleted.\* | string | `file path` | deleted_file |
+action_result.data.\*.unstaged.modified.\* | string | `file path` | modified_file |
+action_result.data.\*.unstaged.new_file.\* | string | `file path` | new_file |
+action_result.data.\*.unstaged.renamed.\* | string | | old_file -> new_file |
+action_result.data.\*.untracked_files.\* | string | `file path` | untracked_file |
+action_result.summary.status | string | | |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -271,13 +312,12 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.branch_name | string | | master my-feature-branch |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.branch_name | string | | |
 action_result.data.\*.branch_name | string | | master |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
-action_result.summary | string | | |
-action_result.message | string | | Successfully checked out branch: test-branch |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -298,13 +338,12 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.file_path | string | `file path` | n1 |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.file_path | string | `file path` | |
 action_result.data.\*.file_path | string | `file path` | n1 |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
-action_result.summary | string | | |
-action_result.message | string | | File file1 deleted successfully |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -329,15 +368,14 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.contents | string | | new content |
-action_result.parameter.file_path | string | `file path` | n1 |
-action_result.parameter.vault_id | string | `vault id` | 75881c96a30cd1f07d596059388368836b6b1b74 |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.file_path | string | `file path` | |
+action_result.parameter.contents | string | | |
+action_result.parameter.vault_id | string | `vault id` | |
 action_result.data.\*.file_path | string | `file path` | n1 |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
-action_result.summary | string | | |
-action_result.message | string | | File file1 added successfully |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -359,15 +397,14 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.message | string | | committed from phantom |
-action_result.parameter.push | boolean | | True False |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.message | string | | |
+action_result.parameter.push | boolean | | |
 action_result.data.\*.branch_name | string | | master |
 action_result.data.\*.commit_message | string | | committed from phantom |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
-action_result.summary | string | | |
-action_result.message | string | | Commit to repo test_repo completed successfully |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -390,15 +427,14 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.set_upstream | boolean | | |
+action_result.parameter.remote | string | | |
+action_result.parameter.remote_branch | string | | |
 action_result.data.\*.branch_name | string | | master |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
-action_result.summary | string | | |
-action_result.message | string | | Repo test_repo pushed successfully |
-action_result.parameter.set_upstream | boolean | | True False |
-action_result.parameter.remote | string | | origin |
-action_result.parameter.remote_branch | string | | main |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -417,13 +453,12 @@ No parameters are required for this action
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
+action_result.status | string | | success failure |
+action_result.message | string | | |
 action_result.data.\*.branch_name | string | | master |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
 action_result.data.\*.response | string | | Already up-to-date. |
-action_result.summary | string | | |
-action_result.message | string | | Repo test_repo pulled successfully |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -445,12 +480,12 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
+action_result.status | string | | success failure |
+action_result.message | string | | |
 action_result.parameter.repo_url | string | `github repo` `gitlab repo` `bitbucket repo` `git repo` | |
 action_result.parameter.branch | string | `github branch` `gitlab branch` `bitbucket branch` `git branch` | |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
-action_result.summary | string | | |
-action_result.message | string | | Successfully deleted repository |
+action_result.data.\*.unable_to_delete.\* | string | `file path` | locked_file |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -472,36 +507,15 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
+action_result.status | string | | success failure |
+action_result.message | string | | |
 action_result.parameter.repo_url | string | `github repo` `gitlab repo` `bitbucket repo` `git repo` | |
 action_result.parameter.branch | string | `github branch` `gitlab branch` `bitbucket branch` `git branch` | |
 action_result.data.\*.branch_name | string | | master |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
-action_result.summary | string | | |
-action_result.message | string | | Repo test_repo cloned successfully |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
-
-## action: 'on poll'
-
-Schedule regular cloning of a repository
-
-Type: **ingest** <br>
-Read only: **False**
-
-For regular cloning of a specified repository.
-
-#### Action Parameters
-
-PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
---------- | -------- | ----------- | ---- | --------
-**repo_url** | optional | Repository URL | string | `github repo` `gitlab repo` `bitbucket repo` `git repo` |
-**branch** | optional | Branch | string | `github branch` `gitlab branch` `bitbucket branch` `git branch` |
-
-#### Action Output
-
-No Output
 
 ______________________________________________________________________
 

@@ -1,0 +1,151 @@
+# Copyright (c) 2026 Splunk Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""Small shared auth, path, and repository helpers for Git actions."""
+
+from __future__ import annotations
+
+import ast
+import os
+import urllib.parse
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import git
+from soar_sdk.apis.vault import Vault
+
+from .state import app_state_dir, contained_path
+
+AUTH_REQUIRED = "Username and password are required in case of http(s) URI"
+
+
+class GitRepositoryError(Exception):
+    """Repository lookup failed; translated by the SDK-facing action."""
+
+
+@dataclass
+class GitConfig:
+    repo_uri: str | None
+    repo_name: str | None
+    branch_name: str
+    asset_id: str
+    state_dir: Path = field(default_factory=app_state_dir)
+    username: str | None = None
+    password: str | None = field(default=None, repr=False)
+    access_token: str | None = field(default=None, repr=False)
+    ssh: bool = False
+
+
+def build_git_config(
+    *,
+    repo_uri: str | None,
+    repo_name: str | None,
+    branch_name: str | None,
+    username: str | None,
+    password: str | None,
+    access_token: str | None,
+    asset_id: str,
+    repo_url: str | None = None,
+    branch: str | None = None,
+) -> GitConfig:
+    if http_proxy := os.environ.get("HTTP_PROXY"):
+        os.environ["http_proxy"] = http_proxy
+    if https_proxy := os.environ.get("HTTPS_PROXY"):
+        os.environ["https_proxy"] = https_proxy
+    return GitConfig(
+        repo_uri=repo_url or repo_uri,
+        repo_name=repo_name,
+        branch_name=branch or branch_name or "master",
+        username=username,
+        password=password,
+        access_token=access_token,
+        asset_id=asset_id,
+    )
+
+
+def authenticated_remote(config: GitConfig) -> str:
+    """Build a Git remote URL and configure SSH key use when appropriate."""
+    uri = config.repo_uri
+    if not uri:
+        raise ValueError("You must provide valid repo URI.")
+    if uri.startswith("http"):
+        parsed = urllib.parse.urlparse(uri)
+        netloc = parsed.netloc.rsplit("@", 1)[-1]
+        if config.access_token:
+            auth = "x-token-auth:" + urllib.parse.quote_plus(config.access_token)
+        elif config.username and config.password:
+            auth = f"{config.username}:{urllib.parse.quote_plus(config.password)}"
+        else:
+            auth = None
+        remote = f"{parsed.scheme}://{auth}@{netloc}{parsed.path}" if auth else uri
+    else:
+        config.ssh = True
+        key_dir = contained_path(config.state_dir, f".ssh-{config.asset_id}")
+        os.environ["GIT_SSH_COMMAND"] = (
+            f"ssh -oStrictHostKeyChecking=no -i {key_dir / 'id_rsa'}"
+        )
+        remote = uri
+    if not config.repo_name:
+        tail = urllib.parse.quote(remote.rstrip("/"), safe=":/?#[]@!$&'()*,;=").rsplit(
+            "/", 1
+        )[-1]
+        tail = tail[:-4] if tail.endswith(".git") else tail
+        config.repo_name = f"{tail}_{config.branch_name}"
+    return remote
+
+
+def repository_path(config: GitConfig) -> Path:
+    try:
+        if not config.repo_name:
+            raise ValueError("Repository name is unavailable")
+        return contained_path(config.state_dir, config.repo_name)
+    except Exception as exc:
+        raise ValueError("You must provide valid repo URI.") from exc
+
+
+def open_repository(config: GitConfig) -> git.Repo:
+    path = repository_path(config)
+    try:
+        return git.Repo(path)
+    except git.exc.InvalidGitRepositoryError as exc:
+        raise GitRepositoryError(f"Directory is not a git repository: {exc}") from exc
+    except git.exc.NoSuchPathError as exc:
+        raise GitRepositoryError(f"Repository is not available: {exc}") from exc
+    except Exception as exc:
+        raise GitRepositoryError(f"Error while verifying the repo: {exc}") from exc
+
+
+def current_branch(repo: git.Repo, fallback: str) -> str:
+    try:
+        name = repo.git.rev_parse("--abbrev-ref", "HEAD").strip()
+        return name or fallback
+    except Exception:
+        return fallback
+
+
+def file_bytes(vault: Vault, vault_id: str | None, contents: str | None) -> bytes:
+    data: str | bytes = contents or ""
+    if vault_id:
+        attachments = vault.get_attachment(vault_id=vault_id)
+        if not attachments:
+            raise ValueError("Unable to get vault file")
+        with attachments[0].open("rb") as source:
+            vault_data = source.read()
+        if vault_data:
+            data = vault_data
+    if isinstance(data, str):
+        try:
+            data = ast.literal_eval(f'"{data}"').encode()
+        except Exception:
+            data = data.encode()
+    return data
