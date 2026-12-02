@@ -2,7 +2,6 @@
 name = "git"
 version = "6.0.1"
 description = "This app integrates with git and supports common git actions"
-readme = "README.md"
 license = "Copyright (c) 2017-2026 Splunk Inc."
 requires-python = ">=3.13, <3.16, !=3.14.*"
 authors = [
@@ -20,10 +19,6 @@ dependencies = [
 
 [tool.soar.app]
 main_module = "src.app:app"
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["."]
 
 ### YOU SHOULD NOT NEED TO TOUCH ANYTHING BELOW THIS LINE ###
 
