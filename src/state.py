@@ -22,9 +22,18 @@ APP_ID = "ff116964-86f7-4e29-8763-4462ce0d39a7"
 
 
 def app_state_dir() -> Path:
-    """Return the legacy SOAR app-state root used for Git checkouts."""
-    root = Path(os.environ.get("PHANTOM_HOME", "/opt/phantom"))
-    return (root / "local_data" / "app_states" / APP_ID).resolve()
+    """Use the same platform-resolved storage root as legacy get_state_dir()."""
+    try:
+        from phantom.base_connector import APPS_STATE_PATH
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"phantom", "phantom.base_connector"}:
+            raise
+        # Offline SDK execution has no platform module or broker storage mapping.
+        root = Path(os.environ.get("PHANTOM_HOME", "/opt/phantom"))
+        state_root = root / "local_data" / "app_states"
+    else:
+        state_root = Path(APPS_STATE_PATH)
+    return (state_root / APP_ID).resolve()
 
 
 def contained_path(root: Path, name: str) -> Path:
