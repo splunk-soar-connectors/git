@@ -13,6 +13,7 @@
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
 from soar_sdk.app import App
+from soar_sdk.action_results import ActionOutput
 
 from .actions import register_actions
 from .asset import Asset
@@ -50,6 +51,8 @@ def create_git_connector_app() -> App:
         action_type="ingest",
         read_only=False,
         params_class=GitPollParams,
+        # SDK 8 requires output schema metadata for ActionResult handlers.
+        output_class=ActionOutput,
     )
     return register_actions(app)
 

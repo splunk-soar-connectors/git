@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput
+from soar_sdk.action_results import ActionResult
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -36,9 +36,7 @@ class GitPollParams(Params):
     )
 
 
-def on_poll(
-    params: GitPollParams, soar: SOARClient, asset: Asset
-) -> list[ActionOutput]:
+def on_poll(params: GitPollParams, soar: SOARClient, asset: Asset):
     """Synchronize a checkout without ingesting containers or artifacts."""
     effective_asset = asset.model_copy(
         update={
@@ -58,4 +56,7 @@ def on_poll(
         )
     else:
         git_pull(Params(), soar, effective_asset)
-    return []
+    # Return an explicit result so internal actions' summaries are not inherited.
+    return ActionResult(
+        status=True, message=soar.get_message(), param=params.model_dump()
+    )

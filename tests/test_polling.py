@@ -78,7 +78,7 @@ def test_registered_poll_clones_and_pulls_with_repository_and_branch_overrides(
 def test_poll_explicit_main_branch_overrides_asset(state_root, feature_remote, soar):
     remote, _ = feature_remote
     asset = Asset(repo_uri=Path(remote.git_dir).as_uri(), branch_name="feature")
-    assert on_poll(GitPollParams(branch="main"), soar, asset) == []
+    assert on_poll(GitPollParams(branch="main"), soar, asset).get_data() == []
     checkout = git.Repo(state_root / "remote_main")
     assert checkout.active_branch.name == "main"
     assert not Path(checkout.working_tree_dir, "feature.txt").exists()
@@ -98,7 +98,7 @@ def test_poll_empty_overrides_fall_back_to_asset(
         branch_name="feature",
     )
     original = asset.model_dump()
-    assert on_poll(GitPollParams(**overrides), soar, asset) == []
+    assert on_poll(GitPollParams(**overrides), soar, asset).get_data() == []
     checkout = git.Repo(state_root / "asset-checkout")
     assert checkout.active_branch.name == "feature"
     assert Path(checkout.working_tree_dir, "feature.txt").exists()
@@ -148,3 +148,41 @@ def test_poll_propagates_pull_conflict_without_replacing_checkout(
         on_poll(params, soar, asset)
     assert checkout.head.commit.hexsha == local_commit
     assert checkout.index.unmerged_blobs()
+
+
+@pytest.mark.parametrize("operation", ["clone", "pull"])
+def test_registered_poll_does_not_export_internal_summary(
+    state_root, local_remote, soar, operation
+):
+    remote, seed = local_remote
+    asset = Asset(
+        repo_uri=Path(remote.git_dir).as_uri(),
+        repo_name="poll-summary",
+        branch_name="main",
+    )
+    app = create_git_connector_app()
+    try:
+        handler = app.actions_manager.get_action("on_poll")
+        params = GitPollParams(branch="main")
+        if operation == "pull":
+            assert handler(params, soar=soar, asset=asset)
+            Path(seed.working_tree_dir, "pulled.txt").write_text("new remote content")
+            seed.index.add(["pulled.txt"])
+            seed.index.commit("advance remote")
+            seed.git.push("origin", "main")
+        assert handler(params, soar=soar, asset=asset)
+        result = app.actions_manager.get_action_results()[-1]
+        assert result.get_status() is True
+        assert result.get_data() == []
+        assert result.get_summary() == {}
+        checkout = git.Repo(state_root / "poll-summary")
+        assert checkout.head.commit.hexsha == remote.commit("main").hexsha
+        if operation == "pull":
+            assert (
+                Path(checkout.working_tree_dir, "pulled.txt").read_text()
+                == "new remote content"
+            )
+            # The internal status action ran, but its summary stays out of the result.
+            assert soar.get_summary() is not None
+    finally:
+        app.soar_client.client.close()
