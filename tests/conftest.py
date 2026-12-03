@@ -32,12 +32,20 @@ def soar():
         client.client.close()
 
 
-@pytest.fixture
-def state_root(tmp_path, monkeypatch):
+@pytest.fixture(params=["onprem", "broker"])
+def state_root(tmp_path, monkeypatch, request):
     # Environment isolation only: the connector still resolves its real state path.
     monkeypatch.setenv("PHANTOM_HOME", str(tmp_path / "phantom"))
     monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    if request.param == "broker":
+        monkeypatch.setenv("PHANTOM_IS_ONPREM_BROKER_INSTALL", "1")
+        monkeypatch.setenv("SPLUNK_DATA", str(tmp_path / "broker-data"))
+    else:
+        monkeypatch.delenv("PHANTOM_IS_ONPREM_BROKER_INSTALL", raising=False)
     root = app_state_dir()
+    if request.param == "broker":
+        assert root.is_relative_to(tmp_path / "broker-data")
+        assert not root.is_relative_to(tmp_path / "phantom")
     root.mkdir(parents=True)
     return root
 

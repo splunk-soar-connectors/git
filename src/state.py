@@ -23,6 +23,11 @@ APP_ID = "ff116964-86f7-4e29-8763-4462ce0d39a7"
 
 def app_state_dir() -> Path:
     """Use the same platform-resolved storage root as legacy get_state_dir()."""
+    if os.environ.get("PHANTOM_IS_ONPREM_BROKER_INSTALL") == "1":
+        # Broker releases can retain a PHANTOM_HOME-based platform constant.
+        # SPLUNK_DATA is supplied by the broker executor for persistent storage.
+        root = Path(os.environ.get("SPLUNK_DATA", "/splunk_data"))
+        return (root / "local_data" / "app_states" / APP_ID).resolve()
     try:
         from phantom.base_connector import APPS_STATE_PATH
     except ModuleNotFoundError as exc:
