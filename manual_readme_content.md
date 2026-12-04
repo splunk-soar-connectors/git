@@ -1,88 +1,61 @@
-This connector supports connecting to Git repositories using both **HTTP(S)** and **SSH**.
+## Authentication
 
-- **For HTTP(S):**
+The connector supports HTTP(S) and SSH repositories.
 
-  - **Private repositories** require a username and password or an access token.
-  - **Public repositories** do not require credentials for read operations (e.g., `pull`), but credentials are needed for write operations (e.g., `push`).
-  - If credentials are provided but not required, they will be ignored.
+- **HTTP(S):** Public reads can use an unauthenticated URL. For authenticated access,
+  supply a username and password or an access token with the required repository
+  permissions. Tokens take precedence over username/password and are sent with
+  the username `x-token-auth`; the repository provider must support that form.
+  See the [GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#personal-access-tokens-classic),
+  [GitLab](https://docs.gitlab.com/ee/user/profile/personal_access_tokens.html), and
+  [Bitbucket](https://support.atlassian.com/bitbucket-cloud/docs/access-tokens/) token documentation.
+- **SSH:** Include the SSH username in the URL, for example
+  `git@example.com:team/repo.git`. Run **configure ssh**, then register its public
+  key with the repository provider. The asset's username, password, and access
+  token fields are ignored for SSH.
 
-- **For SSH:**
+To supply an existing private key, place it at
+`<state_dir>/.ssh-<asset_id>/id_rsa`, owned by the account running the connector
+with permissions `600`.
 
-  - The username should be included in the URL ( **git** @gitrepo).
-  - When SSH is used, the `username` and `password` fields are ignored.
+## Repository storage and compatibility
 
-The cloned repository is saved under:
-`     ${PHANTOM_HOME_DIR}/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/<repo_name>    `
+Checkouts are stored at `<state_dir>/<repo_name>`. The app ID is
+`ff116964-86f7-4e29-8763-4462ce0d39a7`.
 
-The **`repo_name`** parameter determines the name of the cloned folder.
+- **On-prem SOAR:** The platform resolves the state directory, normally
+  `${PHANTOM_HOME}/local_data/app_states/<app_id>`.
+- **Automation Broker:** State uses
+  `${SPLUNK_DATA}/local_data/app_states/<app_id>`; `SPLUNK_DATA` defaults to
+  `/splunk_data`. Use the broker's persistent data directory, rather than its
+  installation directory.
 
-## Authentication Methods
+An explicit `repo_name` selects the checkout folder. Otherwise, the name is
+`<repository>_<branch>`, with a trailing `.git` removed from the repository name.
+For example, `repo.git` on `main` becomes `repo_main`. Existing folders are not
+renamed automatically; use their name explicitly or clone a new checkout.
 
-### 1. Basic Authentication (Username/Password)
+The SDK app requires Python 3.13 or 3.15 and uses the connectivity identifier
+`test_connectivity` instead of `test_asset_connectivity`. List Repos and Git
+Status use native SDK tables.
 
-To connect using basic authentication:
+## File handling
 
-- Set the repository URL, for example:\
-  `https://github.com/org/repo.git`
-- Enter your credentials in the **Username** and **Password** fields.
+List Files, Get File, and Rename File reject Git metadata and paths outside
+the checkout. Their `repo_name` parameter can select another local checkout.
 
-### 2. Access Token Authentication
+- **List Files:** Supports tracked and untracked entries, recursion, entry-type
+  filters, and name regex filtering. Patterns are limited to 200 characters and
+  a one-second total matching budget; a timeout fails the action.
+- **Get File:** Returns UTF-8 text with its BOM removed. Files containing NUL
+  bytes or invalid UTF-8 are exported to the vault automatically.
+  `save_to_vault` preserves the original bytes, including empty files and BOMs.
+- **Rename File:** Moves a tracked file with `git mv` and stages the rename.
+  Commit and push separately. Existing destinations are rejected.
+- **Add File / Update File:** A supplied vault file takes precedence over inline
+  contents, including when the vault file is empty.
 
-This connector supports **Access Tokens (including Personal Access Tokens (PATs))** for secure authentication across platforms.\
-Access tokens are preferred over username/password if both are provided.
-
-To configure:
-
-- Set the repository URL, for example:\
-  `https://github.com/org/repo.git`
-- Enter the token in the **Access token for the repository** field.
-
-### How to Generate Access Tokens
-
-- **GitHub**\
-  Generate from: Settings → Developer settings → Personal access tokens → Tokens (classic)
-  Generate a new token with required scopes (like repo, workflow, etc.)
-  Docs: [GitHub PAT(classic) Documentation](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#personal-access-tokens-classic)
-
-- **GitLab**\
-  Generate from: Click on profile → Preferences → Access Tokens
-  Docs: [GitLab PAT Documentation](https://docs.gitlab.com/ee/user/profile/personal_access_tokens.html)
-
-- **Bitbucket**\
-  Generate from: Go to your repo → Repository settings → Access tokens\
-  Docs: [Bitbucket Access Tokens](https://support.atlassian.com/bitbucket-cloud/docs/access-tokens/)
-
-### 3. Connecting via SSH
-
-This app supports connecting to git through SSH instead of HTTP. In order to make this easy to do,
-there is a **configure ssh** action. Running this action will create an RSA key pair, and return the
-public key. After that, you will need to manually add the public key to the git repo.
-
-Though not recommended, it is also possible to add an existing private key for this app to read, as
-well. Add the private key file to
-
-```
-${PHANTOM_HOME_DIR}/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/.ssh-<asset_id>/id_rsa
-```
-
-Then set it so that
-
-```
-phantom-worker
-```
-
-is the owner, and set the file permissions to
-
-```
-600
-```
-
-If you do connect with SSH, both the username and password parameters will be ignored.
-
-## Playbook Backward Compatibility
-
-- The behavior of the clone repo and delete repo actions have been modified due to the change in
-  the naming convention of repo.
-
-  - In previous version, repo was saved as **reponame** In the new version, repo will be saved
-    as **\_**
+SOAR trims leading and trailing whitespace from string parameters. For the
+three new file actions, append `/` to protect a path ending in whitespace
+(for example, `folder/ name.txt /`), or prefix `./` when the first component
+starts with whitespace. Returned paths identify the actual repository entry.

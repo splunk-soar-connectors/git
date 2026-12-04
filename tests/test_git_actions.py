@@ -1,0 +1,207 @@
+# Copyright (c) 2026 Splunk Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""Exercise local actions against actual Git repositories; no SOAR service calls."""
+
+from pathlib import Path
+
+import git
+import pytest
+from soar_sdk.exceptions import ActionFailure
+from soar_sdk.params import Params
+
+from src.actions.add_file import AddFileParams, add_file
+from src.actions.branch import GitCheckoutParams, git_checkout
+from src.actions.clone_repo import CloneRepoParams, clone_repo
+from src.actions.commit import GitCommitParams, git_commit
+from src.actions.delete_clone import DeleteRepoParams, delete_clone
+from src.actions.delete_file import DeleteFileParams, delete_file
+from src.actions.list_repos import list_repos
+from src.actions.pull import git_pull
+from src.actions.push import GitPushParams, git_push
+from src.actions.ssh import ConfigureSshParams, configure_ssh
+from src.actions.status import git_status
+from src.actions.update_file import UpdateFileParams, update_file
+from src.app import create_git_connector_app
+from src.asset import Asset
+from src.state import contained_path, repo_file
+from src.test_connectivity import run_test_connectivity
+
+
+def test_file_lifecycle_stages_and_commits_changes(checkout, soar):
+    repo, asset = checkout
+    added = add_file(
+        AddFileParams(file_path="nested/new.txt", contents="hello\\nworld"), soar, asset
+    )
+    path = Path(repo.working_tree_dir, "nested/new.txt")
+    assert path.read_bytes() == b"hello\nworld"
+    assert added.file_path == "nested/new.txt"
+    assert ("nested/new.txt", 0) in repo.index.entries
+    git_commit(GitCommitParams(message="add file"), soar, asset)
+    assert repo.head.commit.message.rstrip("\n") == "add file"
+    assert not repo.is_dirty()
+    update_file(
+        UpdateFileParams(file_path="nested/new.txt", contents="updated"), soar, asset
+    )
+    assert path.read_text() == "updated"
+    git_commit(GitCommitParams(message="update file"), soar, asset)
+    delete_file(DeleteFileParams(file_path="nested/new.txt"), soar, asset)
+    assert not path.exists()
+    git_commit(GitCommitParams(message="delete file"), soar, asset)
+    assert not repo.is_dirty()
+
+
+def test_duplicate_add_and_missing_update_fail(checkout, soar):
+    _, asset = checkout
+    with pytest.raises(ActionFailure, match="already exists"):
+        add_file(
+            AddFileParams(file_path="tracked.txt", contents="overwrite"), soar, asset
+        )
+    with pytest.raises(ActionFailure, match="not present"):
+        update_file(
+            UpdateFileParams(file_path="missing.txt", contents="new"), soar, asset
+        )
+
+
+def test_checkout_creates_and_reuses_branch(checkout, soar):
+    repo, asset = checkout
+    created = git_checkout(GitCheckoutParams(branch_name="feature"), soar, asset)
+    assert created.branch_name == "feature"
+    git_checkout(GitCheckoutParams(branch_name="main"), soar, asset)
+    assert repo.active_branch.name == "main"
+
+
+def test_clean_status_serializes_sparse_categories(checkout, soar):
+    repo, asset = checkout
+    output = git_status(Params(), soar, asset).model_dump(exclude_none=True)
+    assert soar.get_message() == "Status: success"
+    assert output["output"] == repo.git.status()
+    assert output["staged"] == {} or all(
+        not value for value in output["staged"].values()
+    )
+    assert output["unstaged"] == {} or all(
+        not value for value in output["unstaged"].values()
+    )
+    assert output["untracked_files"] == []
+
+
+def test_status_preserves_merge_conflict_paths(checkout, soar):
+    repo, asset = checkout
+    target = Path(repo.working_tree_dir, "tracked.txt")
+    repo.git.checkout("-b", "conflicting")
+    target.write_text("feature content\n")
+    repo.index.add(["tracked.txt"])
+    repo.index.commit("feature edit")
+    repo.git.checkout("main")
+    target.write_text("main content\n")
+    repo.index.add(["tracked.txt"])
+    repo.index.commit("main edit")
+    with pytest.raises(git.GitCommandError):
+        repo.git.merge("conflicting")
+    result = git_status(Params(), soar, asset).model_dump(
+        by_alias=True, exclude_none=True
+    )
+    assert result["staged"]["U"] == ["tracked.txt"]
+    assert result["unstaged"]["U"] == ["tracked.txt"]
+
+
+def test_ssh_existing_key_returns_legacy_failure_summary(state_root, soar):
+    key_dir = state_root / f".ssh-{soar.get_asset_id()}"
+    key_dir.mkdir()
+    (key_dir / "id_rsa").write_text("local test key already present")
+    public_key = b"ssh-rsa local-test-public-key"
+    (key_dir / "id_rsa.pub").write_bytes(public_key)
+    result = configure_ssh(ConfigureSshParams(force_new=False), soar, Asset())
+    assert result.get_status() is False
+    assert result.get_message() == "RSA Key already exists"
+    assert result.get_summary()["rsa_pub_key"] == public_key.decode()
+    assert result.get_data() == []
+
+    app = create_git_connector_app()
+    try:
+        handler = app.actions_manager.get_action("configure_ssh")
+        assert handler(ConfigureSshParams(force_new=False), asset=Asset()) is False
+        stored = app.actions_manager.get_action_results()[-1]
+        assert stored.get_summary() == {"rsa_pub_key": public_key.decode()}
+        assert stored.get_data() == []
+    finally:
+        app.soar_client.client.close()
+
+
+def test_status_keeps_unstaged_deletion_and_full_filename(checkout, soar):
+    repo, asset = checkout
+    Path(repo.working_tree_dir, "tracked.txt").unlink()
+    output = git_status(Params(), soar, asset).model_dump(exclude_none=True)
+    assert output["unstaged"]["deleted"] == ["tracked.txt"]
+    assert "tracked.txt" in output["output"]
+
+
+def test_status_keeps_staged_and_untracked_files(checkout, soar):
+    repo, asset = checkout
+    add_file(AddFileParams(file_path="staged.txt", contents="staged"), soar, asset)
+    Path(repo.working_tree_dir, "untracked.txt").write_text("untracked")
+    result = git_status(Params(), soar, asset)
+    assert result.staged.new_file == ["staged.txt"]
+    assert result.untracked_files == ["untracked.txt"]
+
+
+def test_list_repos_and_delete_clone(checkout, soar):
+    repo, asset = checkout
+    listing = list_repos(Params(), soar, asset)
+    assert listing.repos == ["checkout"]
+    assert listing.repo_dirs == [str(Path(repo.working_tree_dir).resolve())]
+    output = delete_clone(DeleteRepoParams(), soar, asset)
+    assert output.unable_to_delete == []
+    assert not Path(repo.working_tree_dir).exists()
+
+
+@pytest.mark.parametrize("name", ["..", "../outside", "/tmp/outside", ""])
+def test_repository_names_cannot_escape_state_root(state_root, name):
+    with pytest.raises(ValueError, match="Repo"):
+        contained_path(state_root, name)
+
+
+def test_file_and_symlink_cannot_escape_checkout(checkout, state_root, tmp_path):
+    repo, _ = checkout
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    Path(repo.working_tree_dir, "escape").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="Path outside git repository"):
+        repo_file(state_root, "checkout", "../../outside.txt")
+    with pytest.raises(ValueError, match="Path outside git repository"):
+        repo_file(state_root, "checkout", "escape/outside.txt")
+
+
+def test_clone_connectivity_push_and_pull_use_local_bare_remote(
+    state_root, local_remote, soar
+):
+    remote, seed = local_remote
+    asset = Asset(
+        repo_uri=Path(remote.git_dir).as_uri(), repo_name="clone", branch_name="main"
+    )
+    run_test_connectivity(soar, asset)
+    result = clone_repo(CloneRepoParams(branch="main"), soar, asset)
+    repo = git.Repo(result.repo_dir)
+    assert Path(result.repo_dir, "seed.txt").read_text() == "seed\n"
+    add_file(AddFileParams(file_path="from-clone.txt", contents="local"), soar, asset)
+    git_commit(GitCommitParams(message="local clone commit"), soar, asset)
+    git_push(GitPushParams(), soar, asset)
+    assert remote.commit("main").hexsha == repo.head.commit.hexsha
+    seed.git.pull("origin", "main")
+    Path(seed.working_tree_dir, "from-seed.txt").write_text("upstream")
+    seed.index.add(["from-seed.txt"])
+    seed.index.commit("upstream commit")
+    seed.git.push("origin", "main")
+    pulled = git_pull(Params(), soar, asset)
+    assert pulled.branch_name == "main"
+    assert Path(result.repo_dir, "from-seed.txt").read_text() == "upstream"

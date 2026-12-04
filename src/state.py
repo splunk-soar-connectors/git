@@ -1,0 +1,77 @@
+# Copyright (c) 2026 Splunk Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""Filesystem boundary for persistent Git working trees and SSH keys."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+APP_ID = "ff116964-86f7-4e29-8763-4462ce0d39a7"
+
+
+def app_state_dir() -> Path:
+    """Use the same platform-resolved storage root as legacy get_state_dir()."""
+    if os.environ.get("PHANTOM_IS_ONPREM_BROKER_INSTALL") == "1":
+        # Broker releases can retain a PHANTOM_HOME-based platform constant.
+        # SPLUNK_DATA is supplied by the broker executor for persistent storage.
+        root = Path(os.environ.get("SPLUNK_DATA", "/splunk_data"))
+        return (root / "local_data" / "app_states" / APP_ID).resolve()
+    try:
+        from phantom.base_connector import APPS_STATE_PATH
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"phantom", "phantom.base_connector"}:
+            raise
+        # Offline SDK execution has no platform module or broker storage mapping.
+        root = Path(os.environ.get("PHANTOM_HOME", "/opt/phantom"))
+        state_root = root / "local_data" / "app_states"
+    else:
+        state_root = Path(APPS_STATE_PATH)
+    return (state_root / APP_ID).resolve()
+
+
+def contained_path(root: Path, name: str) -> Path:
+    """Resolve a single child path and reject traversal or symlink escapes."""
+    if not isinstance(name, str) or not name or Path(name).name != name:
+        raise ValueError("Repo name must be a single directory name")
+    resolved_root = root.resolve()
+    candidate = (resolved_root / name).resolve()
+    if candidate == resolved_root or not candidate.is_relative_to(resolved_root):
+        raise ValueError("Repo path must be inside the connector state directory")
+    return candidate
+
+
+def repo_file(root: Path, repo_name: str, file_path: str) -> Path:
+    """Resolve a repository file while preventing traversal and symlink escapes."""
+    repo = contained_path(root, repo_name)
+    candidate = (repo / file_path).resolve()
+    if not candidate.is_relative_to(repo):
+        raise ValueError("Path outside git repository")
+    return candidate
+
+
+def repository_entry(repo: Path, file_path: str, *, allow_root: bool = False) -> Path:
+    """Validate a literal relative name, including its significant whitespace."""
+    if allow_root and file_path in {"", "/"}:
+        return repo
+    relative = Path(file_path)
+    if not file_path or relative.is_absolute():
+        raise ValueError("Path must be relative to the git repository")
+    candidate = repo / relative
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(repo) or resolved == repo:
+        raise ValueError("Path outside git repository")
+    if ".git" in relative.parts or ".git" in resolved.relative_to(repo).parts:
+        raise ValueError("Cannot access Git metadata")
+    return candidate
