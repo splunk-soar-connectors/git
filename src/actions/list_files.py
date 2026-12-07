@@ -16,7 +16,7 @@ from time import monotonic
 import regex
 
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -66,9 +66,7 @@ class ListFilesSummary(ActionOutput):
     total_directories: int
 
 
-def list_files(
-    params: ListFilesParams, soar: SOARClient, asset: Asset
-) -> ListFilesOutput:
+def list_files(params: ListFilesParams, soar: SOARClient, asset: Asset):
     config = build_git_config(
         repo_uri=asset.repo_uri,
         repo_name=params.repo_name or asset.repo_name,
@@ -98,7 +96,15 @@ def list_files(
         tracked = set(repo.git.ls_files("-z").split("\0"))
         remaining = 1.0
         entries = []
-        for item in sorted(search_dir.glob("**/*" if params.recursive else "*")):
+        candidates = []
+        for directory, directories, files in search_dir.walk(follow_symlinks=False):
+            directories[:] = [name for name in directories if name != ".git"]
+            candidates.extend(
+                directory / name for name in directories + files if name != ".git"
+            )
+            if not params.recursive:
+                break
+        for item in sorted(candidates):
             relative = item.relative_to(repo_dir)
             try:
                 repository_entry(repo_dir, relative.as_posix())
@@ -130,14 +136,24 @@ def list_files(
                     size_bytes=item.stat().st_size if is_file else None,
                 )
             )
-    except TimeoutError as exc:
-        raise ActionFailure(
-            "name_regex exceeded the one-second matching budget"
-        ) from exc
+    except TimeoutError:
+        return ActionResult(
+            status=False,
+            message="name_regex exceeded the one-second matching budget",
+            param=params.model_dump(),
+        )
     except regex.error as exc:
-        raise ActionFailure(f"Invalid regex pattern: {exc}") from exc
+        return ActionResult(
+            status=False,
+            message=f"Invalid regex pattern: {exc}",
+            param=params.model_dump(),
+        )
     except Exception as exc:
-        raise ActionFailure(f"Error listing files: {exc}") from exc
+        return ActionResult(
+            status=False,
+            message=f"Error listing files: {exc}",
+            param=params.model_dump(),
+        )
     total_files = sum(entry.type == "file" for entry in entries)
     total_directories = sum(entry.type == "directory" for entry in entries)
     soar.set_summary(

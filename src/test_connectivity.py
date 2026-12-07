@@ -35,19 +35,18 @@ def run_test_connectivity(soar: SOARClient, asset: Asset) -> None:
         refs_text = git.cmd.Git().ls_remote(remote)
     except Exception as exc:
         if not config.repo_uri:
-            soar.set_message(
-                "You haven't added a repo URI to test connectivity to.  Only 'clone repo' with a provided repo URL will work!"
-            )
+            diagnostic = "You haven't added a repo URI to test connectivity to.  Only 'clone repo' with a provided repo URL will work!"
         else:
-            soar.set_message("Error while calling configured URI")
+            diagnostic = "Error while calling configured URI"
         if config.ssh:
-            soar.set_message("Do you still need to run the configure_ssh action?")
-        raise ActionFailure("Connectivity test failed") from exc
+            diagnostic += ". Do you still need to run the configure_ssh action?"
+        soar.set_message(diagnostic)
+        raise ActionFailure(diagnostic) from exc
 
     remote_refs = [
         line.split("\t", 1)[1] for line in refs_text.splitlines() if "\t" in line
     ]
     if not any(config.branch_name == ref.split("/")[-1] for ref in remote_refs):
         soar.set_message("Invalid branch name")
-        raise ActionFailure("Connectivity test failed")
+        raise ActionFailure("Invalid branch name")
     soar.set_message("Connectivity test succeeded")

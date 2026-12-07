@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -46,9 +46,7 @@ class GitCheckoutOutput(ActionOutput):
     repo_name: str = OutputField(column_name="Repo Name", example_values=["repo2"])
 
 
-def git_checkout(
-    params: GitCheckoutParams, soar: SOARClient, asset: Asset
-) -> GitCheckoutOutput:
+def git_checkout(params: GitCheckoutParams, soar: SOARClient, asset: Asset):
     config = build_git_config(
         repo_uri=asset.repo_uri,
         repo_name=asset.repo_name,
@@ -74,14 +72,14 @@ def git_checkout(
                 raise ActionFailure(
                     f"Error switching to existing branch: {inner}"
                 ) from inner
-    except ActionFailure:
-        raise
+    except ActionFailure as exc:
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except GitRepositoryError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except ValueError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except Exception as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     branch = current_branch(repo, params.branch_name)
     soar.set_message(f"Successfully checked out branch: {params.branch_name}")
     return GitCheckoutOutput(

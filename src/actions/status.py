@@ -11,8 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from pydantic import field_serializer
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Params
 
@@ -122,13 +123,16 @@ class GitStatusOutput(ActionOutput):
         example_values=["untracked_file"],
     )
 
+    @field_serializer("staged", "unstaged")
+    def serialize_changes(self, changes: StagedOutput | UnstagedOutput | None):
+        return changes.model_dump(exclude_none=True) if changes is not None else None
+
 
 class GitStatusSummary(ActionOutput):
     status: str
 
 
-def git_status(params: Params, soar: SOARClient, asset: Asset) -> GitStatusOutput:
-    del params
+def git_status(params: Params, soar: SOARClient, asset: Asset):
     config = build_git_config(
         repo_uri=asset.repo_uri,
         repo_name=asset.repo_name,
@@ -145,14 +149,18 @@ def git_status(params: Params, soar: SOARClient, asset: Asset) -> GitStatusOutpu
         repo_dir = repository_path(config)
         status = repo.git.status()
         porcelain = repo.git.status("--porcelain")
-    except ActionFailure:
-        raise
+    except ActionFailure as exc:
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except GitRepositoryError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except ValueError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except Exception as exc:
-        raise ActionFailure(f"Error in git status: {exc}") from exc
+        return ActionResult(
+            status=False,
+            message=f"Error in git status: {exc}",
+            param=params.model_dump(),
+        )
 
     value_map = {"M": "modified", "R": "renamed", "D": "deleted", "A": "new_file"}
     staged: dict[str, list[str]] = {}

@@ -14,7 +14,7 @@
 from shutil import rmtree
 
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -49,12 +49,12 @@ class DeleteRepoOutput(ActionOutput):
     )
 
 
-def delete_clone(
-    params: DeleteRepoParams, soar: SOARClient, asset: Asset
-) -> DeleteRepoOutput:
+def delete_clone(params: DeleteRepoParams, soar: SOARClient, asset: Asset):
     if not params.repo_url and not asset.repo_name and not asset.repo_uri:
-        raise ActionFailure(
-            "You must either provide a URL to clone or configure the app with required information"
+        return ActionResult(
+            status=False,
+            message="You must either provide a URL to clone or configure the app with required information",
+            param=params.model_dump(),
         )
     config = build_git_config(
         repo_uri=asset.repo_uri,
@@ -83,14 +83,16 @@ def delete_clone(
             if repo_dir.exists()
             else []
         )
-    except ActionFailure:
-        raise
+    except ActionFailure as exc:
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except ValueError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except OSError as exc:
-        raise ActionFailure(f"Error: {exc}") from exc
+        return ActionResult(
+            status=False, message=f"Error: {exc}", param=params.model_dump()
+        )
     except Exception as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     message = (
         "Successfully deleted repository"
         if not unable

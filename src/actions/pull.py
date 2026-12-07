@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Params
 
@@ -40,8 +40,7 @@ class GitPullOutput(ActionOutput):
     response: str = OutputField(example_values=["Already up-to-date."])
 
 
-def git_pull(params: Params, soar: SOARClient, asset: Asset) -> GitPullOutput:
-    del params
+def git_pull(params: Params, soar: SOARClient, asset: Asset):
     config = build_git_config(
         repo_uri=asset.repo_uri,
         repo_name=asset.repo_name,
@@ -73,14 +72,14 @@ def git_pull(params: Params, soar: SOARClient, asset: Asset) -> GitPullOutput:
             else:
                 message = f"Error while pulling the repository: {message}"
             raise ActionFailure(message) from exc
-    except ActionFailure:
-        raise
+    except ActionFailure as exc:
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except GitRepositoryError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except ValueError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except Exception as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     soar.set_message(f"Repo {config.repo_name} pulled successfully")
     return GitPullOutput(
         repo_name=config.repo_name or "",

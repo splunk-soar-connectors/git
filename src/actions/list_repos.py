@@ -15,8 +15,7 @@ from pathlib import Path
 
 import git
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
-from soar_sdk.exceptions import ActionFailure
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.params import Params
 
 from ..asset import Asset
@@ -40,8 +39,8 @@ class ListReposSummary(ActionOutput):
     total_repos: int
 
 
-def list_repos(params: Params, soar: SOARClient, asset: Asset) -> ListReposOutput:
-    del params, asset
+def list_repos(params: Params, soar: SOARClient, asset: Asset):
+    del asset
     state_dir = app_state_dir()
     repo_names: set[str] = set()
     repo_dirs: list[str] = []
@@ -50,7 +49,7 @@ def list_repos(params: Params, soar: SOARClient, asset: Asset) -> ListReposOutpu
     except FileNotFoundError:
         children = []
     except OSError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
 
     for child in children:
         try:
@@ -63,7 +62,9 @@ def list_repos(params: Params, soar: SOARClient, asset: Asset) -> ListReposOutpu
         except git.exc.InvalidGitRepositoryError:
             continue
         except Exception as exc:
-            raise ActionFailure(str(exc)) from exc
+            return ActionResult(
+                status=False, message=str(exc), param=params.model_dump()
+            )
 
     soar.set_summary(ListReposSummary(total_repos=len(repo_names)))
     return ListReposOutput(repos=sorted(repo_names), repo_dirs=repo_dirs)

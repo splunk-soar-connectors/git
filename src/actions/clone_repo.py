@@ -13,7 +13,7 @@
 # limitations under the License.
 import git
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -51,12 +51,12 @@ class CloneRepoOutput(ActionOutput):
     repo_name: str = OutputField(column_name="Repo Name", example_values=["repo2"])
 
 
-def clone_repo(
-    params: CloneRepoParams, soar: SOARClient, asset: Asset
-) -> CloneRepoOutput:
+def clone_repo(params: CloneRepoParams, soar: SOARClient, asset: Asset):
     if not asset.repo_uri and not params.repo_url:
-        raise ActionFailure(
-            "You must either provide a URL to clone or configure the app with required information"
+        return ActionResult(
+            status=False,
+            message="You must either provide a URL to clone or configure the app with required information",
+            param=params.model_dump(),
         )
     config = build_git_config(
         repo_uri=asset.repo_uri,
@@ -89,14 +89,14 @@ def clone_repo(
             else:
                 message = f"Error while cloning the repository: {message}"
             raise ActionFailure(message) from exc
-    except ActionFailure:
-        raise
+    except ActionFailure as exc:
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except GitRepositoryError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except ValueError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except Exception as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     soar.set_message(f"Repo {config.repo_name} cloned successfully")
     return CloneRepoOutput(
         repo_name=config.repo_name or "",

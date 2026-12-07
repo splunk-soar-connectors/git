@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -57,9 +57,7 @@ class UpdateFileOutput(ActionOutput):
     repo_name: str = OutputField(column_name="Repo Name", example_values=["repo2"])
 
 
-def update_file(
-    params: UpdateFileParams, soar: SOARClient, asset: Asset
-) -> UpdateFileOutput:
+def update_file(params: UpdateFileParams, soar: SOARClient, asset: Asset):
     config = build_git_config(
         repo_uri=asset.repo_uri,
         repo_name=asset.repo_name,
@@ -81,20 +79,31 @@ def update_file(
                 f"File '{file_path}' is not present in the local repository"
             )
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(file_bytes(soar.vault, params.vault_id, params.contents))
+        target.write_bytes(
+            file_bytes(
+                soar.vault,
+                params.vault_id,
+                params.contents,
+                container_id=soar.get_executing_container_id(),
+            )
+        )
         repo.index.add([file_path])
-    except ActionFailure:
-        raise
+    except ActionFailure as exc:
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except GitRepositoryError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except ValueError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except OSError as exc:
-        raise ActionFailure(
-            "File name too long" if "File name too long" in str(exc) else str(exc)
-        ) from exc
+        return ActionResult(
+            status=False,
+            message="File name too long"
+            if "File name too long" in str(exc)
+            else str(exc),
+            param=params.model_dump(),
+        )
     except Exception as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     soar.set_message(f"File '{file_path}' updated successfully")
     return UpdateFileOutput(
         file_path=file_path, repo_dir=str(repo_dir), repo_name=config.repo_name or ""

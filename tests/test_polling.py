@@ -18,7 +18,7 @@ from pathlib import Path
 import git
 import pytest
 
-from soar_sdk.exceptions import ActionFailure
+from soar_sdk.action_results import ActionResult
 
 from src.app import create_git_connector_app
 from src.asset import Asset
@@ -144,8 +144,10 @@ def test_poll_propagates_pull_conflict_without_replacing_checkout(
     seed.index.commit("upstream edit")
     seed.git.push("origin", "main")
 
-    with pytest.raises(ActionFailure, match="Error while pulling the repository"):
-        on_poll(params, soar, asset)
+    result = on_poll(params, soar, asset)
+    assert isinstance(result, ActionResult)
+    assert result.get_status() is False
+    assert "Error while pulling the repository" in result.get_message()
     assert checkout.head.commit.hexsha == local_commit
     assert checkout.index.unmerged_blobs()
 
@@ -182,7 +184,42 @@ def test_registered_poll_does_not_export_internal_summary(
                 Path(checkout.working_tree_dir, "pulled.txt").read_text()
                 == "new remote content"
             )
-            # The internal status action ran, but its summary stays out of the result.
-            assert soar.get_summary() is not None
+            assert result.get_summary() == {}
     finally:
         app.soar_client.client.close()
+
+
+@pytest.mark.parametrize("mismatch", ["repository", "branch", "upstream"])
+def test_poll_rejects_existing_checkout_mismatch_without_fetching(
+    state_root, feature_remote, soar, tmp_path, mismatch
+):
+    remote, seed = feature_remote
+    asset = Asset(
+        repo_uri=Path(remote.git_dir).as_uri(), repo_name="fixed", branch_name="main"
+    )
+    assert on_poll(GitPollParams(), soar, asset).get_status()
+    checkout = git.Repo(state_root / "fixed")
+    initial = checkout.head.commit.hexsha
+    if mismatch == "repository":
+        other = git.Repo.init(tmp_path / "other.git", bare=True)
+        parameters = GitPollParams(repo_url=Path(other.git_dir).as_uri(), branch="main")
+    elif mismatch == "branch":
+        parameters = GitPollParams(branch="feature")
+    else:
+        # A wrong tracking branch must not override the requested main branch.
+        checkout.git.config("branch.main.merge", "refs/heads/feature")
+        Path(seed.working_tree_dir, "feature-only.txt").write_text("not main")
+        seed.index.add(["feature-only.txt"])
+        seed.index.commit("advance feature")
+        seed.git.push()
+        result = on_poll(GitPollParams(), soar, asset)
+        assert result.get_status()
+        assert checkout.head.commit.hexsha == initial
+        assert not Path(checkout.working_tree_dir, "feature-only.txt").exists()
+        return
+    result = on_poll(parameters, soar, asset)
+    assert result.get_status() is False
+    assert "does not match" in result.get_message()
+    assert result.get_param() == parameters.model_dump()
+    assert checkout.head.commit.hexsha == initial
+    assert checkout.remote().url == Path(remote.git_dir).as_uri()

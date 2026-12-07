@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -48,7 +48,7 @@ class GetFileOutput(ActionOutput):
     is_binary: bool = OutputField(column_name="Is Binary")
 
 
-def get_file(params: GetFileParams, soar: SOARClient, asset: Asset) -> GetFileOutput:
+def get_file(params: GetFileParams, soar: SOARClient, asset: Asset):
     config = build_git_config(
         repo_uri=asset.repo_uri,
         repo_name=params.repo_name or asset.repo_name,
@@ -96,6 +96,10 @@ def get_file(params: GetFileParams, soar: SOARClient, asset: Asset) -> GetFileOu
         else:
             result.contents = text
     except Exception as exc:
-        raise ActionFailure(f"Error retrieving file: {exc}") from exc
+        return ActionResult(
+            status=False,
+            message=f"Error retrieving file: {exc}",
+            param=params.model_dump(),
+        )
     soar.set_message(f"File '{params.file_path}' retrieved successfully")
     return result

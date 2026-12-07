@@ -14,11 +14,13 @@
 """Real Git working-tree checks for list/get/rename; vault evidence belongs to app-tests."""
 
 from pathlib import Path
+import subprocess
+import sys
 from time import monotonic
 
 import git
 import pytest
-from soar_sdk.exceptions import ActionFailure
+from soar_sdk.action_results import ActionResult
 
 from src.actions.get_file import GetFileParams, get_file
 from src.actions.list_files import ListFilesParams, list_files
@@ -58,8 +60,10 @@ def test_literal_whitespace_names_are_distinct_and_rename_is_staged(checkout, so
         get_file(GetFileParams(file_path=" dir / renamed.txt "), soar, asset).contents
         == "whitespace"
     )
-    with pytest.raises(ActionFailure, match="does not exist"):
-        get_file(GetFileParams(file_path=" file.txt "), soar, asset)
+    result = get_file(GetFileParams(file_path=" file.txt "), soar, asset)
+    assert isinstance(result, ActionResult)
+    assert result.get_status() is False
+    assert "does not exist" in result.get_message()
 
 
 def test_listing_reports_semantic_fields_and_filters(checkout, soar, tmp_path):
@@ -100,16 +104,19 @@ def test_listing_reports_semantic_fields_and_filters(checkout, soar, tmp_path):
 @pytest.mark.parametrize("pattern", ["[", "a" * 201])
 def test_invalid_regex_fails(checkout, soar, pattern):
     _, asset = checkout
-    with pytest.raises(ActionFailure):
-        list_files(ListFilesParams(name_regex=pattern), soar, asset)
+    result = list_files(ListFilesParams(name_regex=pattern), soar, asset)
+    assert isinstance(result, ActionResult)
+    assert result.get_status() is False
 
 
 def test_pathological_regex_is_bounded(checkout, soar):
     repo, asset = checkout
     Path(repo.working_tree_dir, "a" * 100 + "!").touch()
     started = monotonic()
-    with pytest.raises(ActionFailure, match="matching budget"):
-        list_files(ListFilesParams(name_regex=r"^(a|aa)+$"), soar, asset)
+    result = list_files(ListFilesParams(name_regex=r"^(a|aa)+$"), soar, asset)
+    assert isinstance(result, ActionResult)
+    assert result.get_status() is False
+    assert "matching budget" in result.get_message()
     assert monotonic() - started < 3
 
 
@@ -121,16 +128,19 @@ def test_new_actions_reject_escapes_and_metadata(checkout, soar, name):
     Path(repo.working_tree_dir, "metadata").symlink_to(
         Path(repo.working_tree_dir, ".git")
     )
-    with pytest.raises(ActionFailure):
-        get_file(GetFileParams(file_path=name), soar, asset)
-    with pytest.raises(ActionFailure):
-        list_files(ListFilesParams(file_path=name), soar, asset)
-    with pytest.raises(ActionFailure):
-        rename_file(
-            RenameFileParams(old_file_path="tracked.txt", new_file_path=name),
-            soar,
-            asset,
-        )
+    result = get_file(GetFileParams(file_path=name), soar, asset)
+    assert isinstance(result, ActionResult)
+    assert result.get_status() is False
+    result = list_files(ListFilesParams(file_path=name), soar, asset)
+    assert isinstance(result, ActionResult)
+    assert result.get_status() is False
+    result = rename_file(
+        RenameFileParams(old_file_path="tracked.txt", new_file_path=name),
+        soar,
+        asset,
+    )
+    assert isinstance(result, ActionResult)
+    assert result.get_status() is False
     assert Path(repo.working_tree_dir, "tracked.txt").read_text() == "initial\n"
 
 
@@ -155,12 +165,13 @@ def test_rename_rejects_missing_untracked_and_existing_destination(checkout, soa
         ("untracked", "new"),
         ("tracked.txt", "untracked"),
     ]:
-        with pytest.raises(ActionFailure):
-            rename_file(
-                RenameFileParams(old_file_path=source, new_file_path=target),
-                soar,
-                asset,
-            )
+        result = rename_file(
+            RenameFileParams(old_file_path=source, new_file_path=target),
+            soar,
+            asset,
+        )
+        assert isinstance(result, ActionResult)
+        assert result.get_status() is False
     assert (root / "tracked.txt").exists()
 
 
@@ -184,3 +195,67 @@ def test_transport_guard_separators_preserve_literal_whitespace(checkout, soar):
     assert result.new_file_path == " renamed.txt "
     assert (root / " renamed.txt ").read_text() == "literal name"
     assert not (root / " file.txt ").exists()
+
+
+def test_untracked_rename_does_not_create_destination_parents(checkout, soar):
+    repo, asset = checkout
+    root = Path(repo.working_tree_dir)
+    (root / "untracked.txt").write_text("keep")
+    result = rename_file(
+        RenameFileParams(
+            old_file_path="untracked.txt", new_file_path="new/nested/moved.txt"
+        ),
+        soar,
+        asset,
+    )
+    assert result.get_status() is False
+    assert not (root / "new").exists()
+    assert (root / "untracked.txt").read_text() == "keep"
+
+
+def test_recursive_listing_prunes_metadata_before_scanning(checkout, soar):
+    repo, _asset = checkout
+    root = Path(repo.working_tree_dir)
+    hidden = root / ".git" / "must-not-traverse" / "nested"
+    hidden.mkdir(parents=True)
+    (hidden / "file").write_text("metadata")
+    # Audit hooks cannot be removed, so observe the real traversal in a child.
+    program = """
+import json, sys
+from pathlib import Path
+from soar_sdk.app_client import AppClient
+from src.actions.list_files import ListFilesParams, list_files
+from src.asset import Asset
+scans=[]
+def observe(event, args):
+    if event == 'os.scandir': scans.append(str(args[0]))
+sys.addaudithook(observe)
+client=AppClient()
+try:
+    result=list_files(ListFilesParams(recursive=True), client, Asset(repo_name='checkout'))
+    assert all('.git' not in Path(path).parts for path in scans), scans
+    assert 'tracked.txt' in [item.path for item in result.files]
+finally:
+    client.client.close()
+"""
+    subprocess.run(
+        [sys.executable, "-c", program], check=True, capture_output=True, text=True
+    )
+
+
+def test_untracked_glob_name_cannot_match_a_tracked_file_during_rename(checkout, soar):
+    repo, asset = checkout
+    root = Path(repo.working_tree_dir)
+    (root / "file1.txt").write_text("tracked")
+    (root / "file[1].txt").write_text("untracked")
+    repo.index.add(["file1.txt"])
+    result = rename_file(
+        RenameFileParams(
+            old_file_path="file[1].txt", new_file_path="new/dir/destination.txt"
+        ),
+        soar,
+        asset,
+    )
+    assert result.get_status() is False
+    assert not (root / "new").exists()
+    assert (root / "file[1].txt").read_text() == "untracked"

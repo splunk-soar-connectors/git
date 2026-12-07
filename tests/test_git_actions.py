@@ -17,7 +17,7 @@ from pathlib import Path
 
 import git
 import pytest
-from soar_sdk.exceptions import ActionFailure
+from soar_sdk.action_results import ActionResult
 from soar_sdk.params import Params
 
 from src.actions.add_file import AddFileParams, add_file
@@ -63,14 +63,18 @@ def test_file_lifecycle_stages_and_commits_changes(checkout, soar):
 
 def test_duplicate_add_and_missing_update_fail(checkout, soar):
     _, asset = checkout
-    with pytest.raises(ActionFailure, match="already exists"):
-        add_file(
-            AddFileParams(file_path="tracked.txt", contents="overwrite"), soar, asset
-        )
-    with pytest.raises(ActionFailure, match="not present"):
-        update_file(
-            UpdateFileParams(file_path="missing.txt", contents="new"), soar, asset
-        )
+    result = add_file(
+        AddFileParams(file_path="tracked.txt", contents="overwrite"), soar, asset
+    )
+    assert isinstance(result, ActionResult)
+    assert result.get_status() is False
+    assert "already exists" in result.get_message()
+    result = update_file(
+        UpdateFileParams(file_path="missing.txt", contents="new"), soar, asset
+    )
+    assert isinstance(result, ActionResult)
+    assert result.get_status() is False
+    assert "not present" in result.get_message()
 
 
 def test_checkout_creates_and_reuses_branch(checkout, soar):
@@ -205,3 +209,119 @@ def test_clone_connectivity_push_and_pull_use_local_bare_remote(
     pulled = git_pull(Params(), soar, asset)
     assert pulled.branch_name == "main"
     assert Path(result.repo_dir, "from-seed.txt").read_text() == "upstream"
+
+
+def test_delete_symlink_removes_link_and_index_entry_but_not_target(checkout, soar):
+    repo, asset = checkout
+    root = Path(repo.working_tree_dir)
+    (root / "link.txt").symlink_to("tracked.txt")
+    repo.index.add(["link.txt"])
+    repo.index.commit("track symlink")
+    result = delete_file(DeleteFileParams(file_path="link.txt"), soar, asset)
+    assert result.file_path == "link.txt"
+    assert not (root / "link.txt").is_symlink()
+    assert (root / "tracked.txt").read_text() == "initial\n"
+    assert ("link.txt", 0) not in repo.index.entries
+    assert ("tracked.txt", 0) in repo.index.entries
+
+
+def test_delete_symlink_rejects_external_target(checkout, soar, tmp_path):
+    repo, asset = checkout
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep")
+    link = Path(repo.working_tree_dir, "outside-link")
+    link.symlink_to(outside)
+    result = delete_file(DeleteFileParams(file_path="outside-link"), soar, asset)
+    assert result.get_status() is False
+    assert "Path outside git repository" in result.get_message()
+    assert outside.read_text() == "keep"
+    assert link.is_symlink()
+
+
+@pytest.mark.parametrize(
+    "identifier, parameters",
+    [
+        ("add_file", {"file_path": "tracked.txt", "contents": "submitted"}),
+        ("update_file", {"file_path": "missing", "contents": "submitted"}),
+        ("delete_file", {"file_path": "missing"}),
+        ("get_file", {"file_path": "missing"}),
+        ("rename_file", {"old_file_path": "missing", "new_file_path": "new"}),
+        ("list_files", {"file_path": "missing"}),
+        ("clone_repo", {"repo_url": "", "branch": "main"}),
+        ("git_checkout", {"branch_name": "invalid branch"}),
+        ("git_commit", {"message": "no changes"}),
+        ("git_push", {"set_upstream": True}),
+        ("git_pull", {}),
+        ("delete_clone", {"repo_url": "invalid://remote", "branch": "missing"}),
+    ],
+)
+def test_registered_action_failures_retain_parameters(
+    checkout, soar, identifier, parameters
+):
+    _, asset = checkout
+    app = create_git_connector_app()
+    try:
+        handler = app.actions_manager.get_action(identifier)
+        if identifier == "delete_clone":
+            asset = asset.model_copy(update={"repo_name": "missing-checkout"})
+        params = handler.params_class(**parameters)
+        assert handler(params, soar=soar, asset=asset) is False
+        result = app.actions_manager.get_action_results()[-1]
+        assert result.get_param() == params.model_dump()
+        assert result.get_data() == []
+    finally:
+        app.soar_client.client.close()
+
+
+def test_registered_status_serializes_only_populated_categories(checkout, soar):
+    repo, asset = checkout
+    app = create_git_connector_app()
+    try:
+        handler = app.actions_manager.get_action("git_status")
+        assert handler(Params(), soar=soar, asset=asset)
+        clean = app.actions_manager.get_action_results()[-1].get_data()[0]
+        assert clean["staged"] == {}
+        assert clean["unstaged"] == {}
+        (Path(repo.working_tree_dir) / "tracked.txt").write_text("changed")
+        add_file(AddFileParams(file_path="new.txt", contents="new"), soar, asset)
+        assert handler(Params(), soar=soar, asset=asset)
+        modified = app.actions_manager.get_action_results()[-1].get_data()[0]
+        assert modified["staged"] == {"new_file": ["new.txt"]}
+        assert modified["unstaged"] == {"modified": ["tracked.txt"]}
+    finally:
+        app.soar_client.client.close()
+
+
+def test_registered_connectivity_failure_retains_actionable_diagnostic(soar):
+    app = create_git_connector_app()
+    try:
+        handler = app.actions_manager.get_action("test_connectivity")
+        # The real SDK injects the default empty asset for this local invocation.
+        assert handler(soar=soar) is False
+        assert (
+            "You haven't added a repo URI"
+            in app.actions_manager.get_action_results()[-1].get_message()
+        )
+    finally:
+        app.soar_client.client.close()
+
+
+def test_ssh_failed_vault_upload_keeps_saved_public_key_summary(state_root, soar):
+    # The SDK's real authenticated CLI implementation rejects this non-vault
+    # local path before making a network call. This exercises its actual failure
+    # boundary, not a substituted vault implementation or live upload.
+    soar.client.headers["X-CSRFToken"] = "local-test-no-network"
+    app = create_git_connector_app()
+    try:
+        params = ConfigureSshParams(force_new=False)
+        handler = app.actions_manager.get_action("configure_ssh")
+        assert handler(params, soar=soar, asset=Asset()) is False
+        result = app.actions_manager.get_action_results()[-1]
+        public_key = state_root / f".ssh-{soar.get_asset_id()}" / "id_rsa.pub"
+        assert public_key.is_file()
+        assert result.get_summary() == {"rsa_pub_key": public_key.read_text()}
+        assert result.get_param() == params.model_dump()
+        assert result.get_data() == []
+        assert "Error adding file to vault" in result.get_message()
+    finally:
+        app.soar_client.client.close()

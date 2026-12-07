@@ -14,7 +14,6 @@
 from Cryptodome.PublicKey import RSA
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
-from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
 from ..asset import Asset
@@ -65,16 +64,9 @@ def configure_ssh(params: ConfigureSshParams, soar: SOARClient, asset: Asset):
         vault_copy = key_dir / "id_rsa.pub_vault"
         vault_copy.write_bytes(pub)
     except OSError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except Exception as exc:
-        raise ActionFailure(str(exc)) from exc
-
-    try:
-        soar.vault.add_attachment(
-            soar.get_executing_container_id(), str(vault_copy), "id_rsa.pub"
-        )
-    except Exception as exc:
-        raise ActionFailure(f"Error adding file to vault: {exc}") from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
 
     public_text = pub.decode()
     summary = ConfigureSshSummary(rsa_pub_key=public_text)
@@ -84,4 +76,10 @@ def configure_ssh(params: ConfigureSshParams, soar: SOARClient, asset: Asset):
         param=params.model_dump(),
     )
     action_result.set_summary(summary.model_dump())
+    try:
+        soar.vault.add_attachment(
+            soar.get_executing_container_id(), str(vault_copy), "id_rsa.pub"
+        )
+    except Exception as exc:
+        action_result.set_status(False, f"Error adding file to vault: {exc}")
     return action_result

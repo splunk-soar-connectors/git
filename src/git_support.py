@@ -133,10 +133,12 @@ def current_branch(repo: git.Repo, fallback: str) -> str:
         return fallback
 
 
-def file_bytes(vault: Vault, vault_id: str | None, contents: str | None) -> bytes:
+def file_bytes(
+    vault: Vault, vault_id: str | None, contents: str | None, *, container_id: int
+) -> bytes:
     data: str | bytes = contents or ""
     if vault_id:
-        attachments = vault.get_attachment(vault_id=vault_id)
+        attachments = vault.get_attachment(vault_id=vault_id, container_id=container_id)
         if not attachments:
             raise ValueError("Unable to get vault file")
         with attachments[0].open("rb") as source:

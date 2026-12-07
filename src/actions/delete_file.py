@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -47,9 +47,7 @@ class DeleteFileOutput(ActionOutput):
     repo_name: str = OutputField(column_name="Repo Name", example_values=["repo2"])
 
 
-def delete_file(
-    params: DeleteFileParams, soar: SOARClient, asset: Asset
-) -> DeleteFileOutput:
+def delete_file(params: DeleteFileParams, soar: SOARClient, asset: Asset):
     config = build_git_config(
         repo_uri=asset.repo_uri,
         repo_name=asset.repo_name,
@@ -78,16 +76,20 @@ def delete_file(
             if "did not match any files" in str(exc):
                 message = f"File '{file_path}' does not exists in the local repository"
             raise ActionFailure(message) from exc
-    except ActionFailure:
-        raise
+    except ActionFailure as exc:
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except GitRepositoryError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except ValueError as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except OSError as exc:
-        raise ActionFailure(f"Unable to delete file: {exc}") from exc
+        return ActionResult(
+            status=False,
+            message=f"Unable to delete file: {exc}",
+            param=params.model_dump(),
+        )
     except Exception as exc:
-        raise ActionFailure(str(exc)) from exc
+        return ActionResult(status=False, message=str(exc), param=params.model_dump())
     soar.set_message(f"File '{file_path}' deleted successfully")
     return DeleteFileOutput(
         file_path=file_path, repo_dir=str(repo_dir), repo_name=config.repo_name or ""

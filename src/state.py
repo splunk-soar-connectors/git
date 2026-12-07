@@ -53,10 +53,10 @@ def contained_path(root: Path, name: str) -> Path:
 
 
 def repo_file(root: Path, repo_name: str, file_path: str) -> Path:
-    """Resolve a repository file while preventing traversal and symlink escapes."""
+    """Validate containment without replacing the named entry with its symlink target."""
     repo = contained_path(root, repo_name)
-    candidate = (repo / file_path).resolve()
-    if not candidate.is_relative_to(repo):
+    candidate = repo / file_path
+    if not candidate.resolve().is_relative_to(repo):
         raise ValueError("Path outside git repository")
     return candidate
 

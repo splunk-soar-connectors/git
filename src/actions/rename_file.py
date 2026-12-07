@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
-from soar_sdk.action_results import ActionOutput, OutputField
+from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
@@ -49,9 +49,7 @@ class RenameFileOutput(ActionOutput):
     )
 
 
-def rename_file(
-    params: RenameFileParams, soar: SOARClient, asset: Asset
-) -> RenameFileOutput:
+def rename_file(params: RenameFileParams, soar: SOARClient, asset: Asset):
     config = build_git_config(
         repo_uri=asset.repo_uri,
         repo_name=params.repo_name or asset.repo_name,
@@ -76,10 +74,19 @@ def rename_file(
             raise ActionFailure(
                 f"File '{params.new_file_path}' already exists in the local repository"
             )
+        repo.git.ls_files(
+            "--error-unmatch",
+            "--",
+            f":(literal){source.relative_to(repo_dir).as_posix()}",
+        )
         destination.parent.mkdir(parents=True, exist_ok=True)
         repo.git.mv("--", str(source), str(destination))
     except Exception as exc:
-        raise ActionFailure(f"Unable to rename file: {exc}") from exc
+        return ActionResult(
+            status=False,
+            message=f"Unable to rename file: {exc}",
+            param=params.model_dump(),
+        )
     soar.set_message(
         f"File '{params.old_file_path}' renamed to '{params.new_file_path}' successfully"
     )
