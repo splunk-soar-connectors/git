@@ -18,3 +18,5 @@
 * Fixed Test Connectivity validation for slash-delimited branch names and rejected tag-only matches.
 * Git Pull now uses current asset credentials without changing the saved remote or tracking branch, and supports anonymous HTTP(S) repositories.
 * Kept List Repos names aligned with their directory paths and corrected the advertised Git Commit default message.
+
+* Added inline file contents to the Get File native results table.

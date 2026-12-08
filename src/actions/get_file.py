@@ -42,7 +42,7 @@ class GetFileOutput(ActionOutput):
     repo_dir: str = OutputField(cef_types=["file path"])
     file_path: str = OutputField(cef_types=["file path"], column_name="File Path")
     file_name: str
-    contents: str | None = None
+    contents: str | None = OutputField(column_name="Contents")
     vault_id: str | None = OutputField(cef_types=["vault id"], column_name="Vault ID")
     vault_filename: str | None = None
     is_binary: bool = OutputField(column_name="Is Binary")
