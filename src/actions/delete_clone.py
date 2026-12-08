@@ -79,7 +79,12 @@ def delete_clone(params: DeleteRepoParams, soar: SOARClient, asset: Asset):
             )
         rmtree(repo_dir, ignore_errors=True)
         unable = (
-            [str(path.relative_to(repo_dir)) for path in repo_dir.glob("**/*")]
+            [
+                ".",
+                *sorted(
+                    str(path.relative_to(repo_dir)) for path in repo_dir.glob("**/*")
+                ),
+            ]
             if repo_dir.exists()
             else []
         )
@@ -93,10 +98,14 @@ def delete_clone(params: DeleteRepoParams, soar: SOARClient, asset: Asset):
         )
     except Exception as exc:
         return ActionResult(status=False, message=str(exc), param=params.model_dump())
-    message = (
-        "Successfully deleted repository"
-        if not unable
-        else "Some files could not be deleted in the repo. Check permissions of the files before trying again."
-    )
-    soar.set_message(message)
-    return DeleteRepoOutput(repo_dir=str(repo_dir), unable_to_delete=unable)
+    output = DeleteRepoOutput(repo_dir=str(repo_dir), unable_to_delete=unable)
+    if unable:
+        result = ActionResult(
+            status=False,
+            message="Repository could not be fully deleted. Check permissions before trying again.",
+            param=params.model_dump(),
+        )
+        result.add_data(output.model_dump())
+        return result
+    soar.set_message("Successfully deleted repository")
+    return output

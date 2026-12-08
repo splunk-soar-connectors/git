@@ -16,7 +16,11 @@
 from __future__ import annotations
 
 import os
+import stat
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
+from shutil import copy2, rmtree
 
 APP_ID = "ff116964-86f7-4e29-8763-4462ce0d39a7"
 
@@ -75,3 +79,90 @@ def repository_entry(repo: Path, file_path: str, *, allow_root: bool = False) ->
     if ".git" in relative.parts or ".git" in resolved.relative_to(repo).parts:
         raise ValueError("Cannot access Git metadata")
     return candidate
+
+
+def _entry_state(path: Path) -> tuple | None:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
+
+
+@contextmanager
+def file_change(
+    path: Path,
+    contents: bytes | None,
+    *,
+    recovery_dir: Path,
+    create: bool = False,
+    mode: int | None = None,
+):
+    """Replace an entry, or remove it for None, restoring it if the body fails.
+
+    Callers own Git staging and resolve write-through symlinks explicitly. Keep
+    the original in a private directory if rollback fails or observes another
+    writer, rather than overwriting that writer or discarding recovery data.
+    """
+    original = _entry_state(path)
+    if create and original is not None:
+        raise FileExistsError(f"File '{path.name}' already exists")
+    if original is not None and not (
+        stat.S_ISREG(original[2]) or stat.S_ISLNK(original[2])
+    ):
+        raise ValueError(f"Not a regular file or symlink: {path}")
+    temporary = Path(tempfile.mkdtemp(prefix=".git-recovery-", dir=recovery_dir))
+    saved = temporary / "original"
+    changed = False
+    installed = None
+    retain = False
+    try:
+        if original is not None:
+            copy2(path, saved, follow_symlinks=False)
+        prepared = temporary / "replacement"
+        if contents is not None:
+            if original is not None and stat.S_ISREG(original[2]):
+                copy2(saved, prepared)
+            prepared.write_bytes(contents)
+            if mode is not None:
+                prepared.chmod(mode)
+        if _entry_state(path) != original:
+            raise OSError(f"File changed before replacement: {path}")
+        if contents is None:
+            path.unlink()
+        elif create:
+            # Install the complete file without overwriting a concurrently created entry.
+            os.link(prepared, path)
+        else:
+            prepared.replace(path)
+        changed = True
+        installed = _entry_state(path)
+        yield
+    except BaseException as error:
+        if changed:
+            try:
+                if _entry_state(path) != installed:
+                    raise OSError("file changed after this operation")
+                if original is None:
+                    path.unlink()
+                elif installed is None:
+                    os.link(saved, path, follow_symlinks=False)
+                else:
+                    saved.replace(path)
+            except OSError as rollback_error:
+                retain = True
+                raise OSError(
+                    f"{error}; rollback could not restore {path}: {rollback_error}. "
+                    f"Recovery files retained in {temporary}"
+                ) from error
+        raise
+    finally:
+        if not retain:
+            rmtree(temporary)

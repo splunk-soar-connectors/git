@@ -10,3 +10,7 @@
 * Fixed symlink deletion, container-scoped vault lookup, failed-action parameter retention, SSH failure summaries, and sparse Git Status output.
 * Pruned Git metadata before recursive file traversal and rejected untracked renames before creating destination directories.
 * Polling now rejects existing checkouts with a different repository or branch instead of silently pulling an unrelated upstream.
+
+* Made SSH key replacement recoverable and restored file contents or symlinks when Add File, Update File, or Delete File cannot stage a change. Recovery data is retained with its location reported if restoration fails.
+* Added the created commit SHA to Git Commit results, including local commits whose push fails, with guidance to retry Git Push.
+* Changed incomplete Delete Repo operations to return failure and include the surviving checkout root in `unable_to_delete`.

@@ -379,6 +379,7 @@ action_result.parameter.message | string | | |
 action_result.parameter.push | boolean | | |
 action_result.data.\*.branch_name | string | | master |
 action_result.data.\*.commit_message | string | | committed from phantom |
+action_result.data.\*.commit_sha | string | | |
 action_result.data.\*.repo_dir | string | `file path` | /opt/phantom/local_data/app_states/ff116964-86f7-4e29-8763-4462ce0d39a7/test_repo |
 action_result.data.\*.repo_name | string | | repo2 |
 summary.total_objects | numeric | | 1 |

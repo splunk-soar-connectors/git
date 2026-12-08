@@ -39,6 +39,7 @@ class GitCommitParams(Params):
 class GitCommitOutput(ActionOutput):
     branch_name: str = OutputField(column_name="Branch Name", example_values=["master"])
     commit_message: str = OutputField(example_values=["committed from phantom"])
+    commit_sha: str = OutputField(column_name="Commit SHA")
     repo_dir: str = OutputField(
         cef_types=["file path"],
         example_values=[
@@ -80,6 +81,13 @@ def git_commit(params: GitCommitParams, soar: SOARClient, asset: Asset):
                 else f"Error while committing the repo: {exc}"
             )
             raise ActionFailure(message) from exc
+        output = GitCommitOutput(
+            repo_name=config.repo_name or "",
+            repo_dir=str(repo_dir),
+            branch_name=current_branch(repo, config.branch_name),
+            commit_message=params.message,
+            commit_sha=repo.head.commit.hexsha,
+        )
         if str(params.push).lower() == "true":
             try:
                 repo.git.push()
@@ -91,7 +99,14 @@ def git_commit(params: GitCommitParams, soar: SOARClient, asset: Asset):
                     message = "Authentication failed"
                 else:
                     message = f"Error while pushing the repository to remote server: {message}"
-                raise ActionFailure(message) from exc
+                result = ActionResult(
+                    status=False,
+                    message=f"Commit {output.commit_sha} was created locally, but push failed: {message}. "
+                    "Resolve the push failure and retry Git Push; do not repeat Git Commit.",
+                    param=params.model_dump(),
+                )
+                result.add_data(output.model_dump())
+                return result
     except ActionFailure as exc:
         return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except GitRepositoryError as exc:
@@ -100,11 +115,5 @@ def git_commit(params: GitCommitParams, soar: SOARClient, asset: Asset):
         return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except Exception as exc:
         return ActionResult(status=False, message=str(exc), param=params.model_dump())
-    branch = current_branch(repo, config.branch_name)
     soar.set_message(f"Commit to repo {config.repo_name} completed successfully")
-    return GitCommitOutput(
-        repo_name=config.repo_name or "",
-        repo_dir=str(repo_dir),
-        branch_name=branch,
-        commit_message=params.message,
-    )
+    return output

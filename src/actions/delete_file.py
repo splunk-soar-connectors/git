@@ -11,6 +11,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from pathlib import Path
+
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
@@ -24,7 +26,7 @@ from ..git_support import (
     open_repository,
     repository_path,
 )
-from ..state import repo_file
+from ..state import file_change, repo_file
 
 
 class DeleteFileParams(Params):
@@ -68,14 +70,16 @@ def delete_file(params: DeleteFileParams, soar: SOARClient, asset: Asset):
             raise ActionFailure(
                 f"File '{file_path}' is not present in the local repository"
             )
-        target.unlink()
-        try:
-            repo.index.remove([file_path])
-        except Exception as exc:
-            message = f"Error while deleting the file from local repository: {exc}"
-            if "did not match any files" in str(exc):
-                message = f"File '{file_path}' does not exists in the local repository"
-            raise ActionFailure(message) from exc
+        with file_change(target, None, recovery_dir=Path(repo.git_dir)):
+            try:
+                repo.index.remove([file_path])
+            except Exception as exc:
+                message = f"Error while deleting the file from local repository: {exc}"
+                if "did not match any files" in str(exc):
+                    message = (
+                        f"File '{file_path}' does not exists in the local repository"
+                    )
+                raise ActionFailure(message) from exc
     except ActionFailure as exc:
         return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except GitRepositoryError as exc:

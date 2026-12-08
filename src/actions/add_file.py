@@ -11,6 +11,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from pathlib import Path
+
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
@@ -25,7 +27,7 @@ from ..git_support import (
     open_repository,
     repository_path,
 )
-from ..state import repo_file
+from ..state import file_change, repo_file
 
 
 class AddFileParams(Params):
@@ -74,20 +76,21 @@ def add_file(params: AddFileParams, soar: SOARClient, asset: Asset):
         repo_dir = repository_path(config)
         file_path = params.file_path.strip().strip("/")
         target = repo_file(config.state_dir, config.repo_name or "", file_path)
-        if target.exists():
+        if target.exists() or target.is_symlink():
             raise ActionFailure(
                 f"File '{file_path}' already exists in the local repository"
             )
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(
-            file_bytes(
-                soar.vault,
-                params.vault_id,
-                params.contents,
-                container_id=soar.get_executing_container_id(),
-            )
+        contents = file_bytes(
+            soar.vault,
+            params.vault_id,
+            params.contents,
+            container_id=soar.get_executing_container_id(),
         )
-        repo.index.add([file_path])
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with file_change(
+            target, contents, recovery_dir=Path(repo.git_dir), create=True
+        ):
+            repo.index.add([file_path])
     except ActionFailure as exc:
         return ActionResult(status=False, message=str(exc), param=params.model_dump())
     except GitRepositoryError as exc:
