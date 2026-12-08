@@ -18,6 +18,7 @@ from pathlib import Path
 import git
 import pytest
 from soar_sdk.action_results import ActionResult
+from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Params
 
 from src.actions.add_file import AddFileParams, add_file
@@ -190,9 +191,7 @@ def test_clone_connectivity_push_and_pull_use_local_bare_remote(
     state_root, local_remote, soar
 ):
     remote, seed = local_remote
-    asset = Asset(
-        repo_uri=Path(remote.git_dir).as_uri(), repo_name="clone", branch_name="main"
-    )
+    asset = Asset(repo_uri=Path(remote.git_dir).as_uri(), branch_name="main")
     run_test_connectivity(soar, asset)
     result = clone_repo(CloneRepoParams(branch="main"), soar, asset)
     repo = git.Repo(result.repo_dir)
@@ -325,3 +324,145 @@ def test_ssh_failed_vault_upload_keeps_saved_public_key_summary(state_root, soar
         assert "Error adding file to vault" in result.get_message()
     finally:
         app.soar_client.client.close()
+
+
+def test_list_repos_keeps_names_and_directories_paired(state_root, soar):
+    for name in ["z-last", "a-first", "m-middle"]:
+        git.Repo.init(state_root / name)
+    result = list_repos(Params(), soar, Asset())
+    assert result.repos == ["a-first", "m-middle", "z-last"]
+    assert [Path(path).name for path in result.repo_dirs] == result.repos
+
+
+@pytest.mark.parametrize(
+    "branch,valid", [("feature/topic", True), ("tag-only", False), ("topic", False)]
+)
+def test_connectivity_matches_exact_branch_ref(local_remote, soar, branch, valid):
+    remote, seed = local_remote
+    seed.git.push("origin", "main:refs/heads/feature/topic")
+    seed.git.push("origin", "main:refs/tags/tag-only")
+    asset = Asset(repo_uri=Path(remote.git_dir).as_uri(), branch_name=branch)
+    if valid:
+        run_test_connectivity(soar, asset)
+        assert soar.get_message() == "Connectivity test succeeded"
+    else:
+        with pytest.raises(ActionFailure, match="Invalid branch name"):
+            run_test_connectivity(soar, asset)
+
+
+@pytest.mark.parametrize(
+    "authenticated,repo_uri_present", [(False, True), (True, True), (True, False)]
+)
+def test_pull_uses_current_http_credentials_and_tracking_branch(
+    state_root, local_remote, soar, monkeypatch, authenticated, repo_uri_present
+):
+    import base64
+    import os
+    import subprocess
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file:http")
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+    remote, seed = local_remote
+    seed.git.push("origin", "main:refs/heads/feature/topic")
+    repo = git.Repo.clone_from(
+        remote.git_dir, state_root / "http-checkout", branch="feature/topic"
+    )
+    seed.git.checkout("feature/topic")
+    Path(seed.working_tree_dir, "fresh.txt").write_text(
+        "fetched with current transport"
+    )
+    seed.index.add(["fresh.txt"])
+    seed.index.commit("advance tracked branch")
+    seed.git.push("origin", "feature/topic")
+    expected_auth = (
+        "Basic " + base64.b64encode(b"current-user:current-password").decode()
+    )
+    requests = []
+
+    class GitHttpHandler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            self.serve_git()
+
+        def do_POST(self):
+            self.serve_git()
+
+        def serve_git(self):
+            authorized = self.headers.get("Authorization") == expected_auth
+            requests.append((self.command, authorized))
+            if authenticated and not authorized:
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="local-git-test"')
+                self.end_headers()
+                return
+            path, _, query = self.path.partition("?")
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            env = dict(
+                os.environ,
+                GIT_PROJECT_ROOT=str(Path(remote.git_dir).parent),
+                GIT_HTTP_EXPORT_ALL="1",
+                PATH_INFO=path,
+                QUERY_STRING=query,
+                REQUEST_METHOD=self.command,
+                CONTENT_TYPE=self.headers.get("Content-Type", ""),
+                CONTENT_LENGTH=str(len(body)),
+                REMOTE_USER="local-test",
+            )
+            result = subprocess.run(
+                ["git", "http-backend"],
+                input=body,
+                env=env,
+                capture_output=True,
+                check=True,
+            )
+            headers, content = result.stdout.split(b"\r\n\r\n", 1)
+            self.send_response(200)
+            for line in headers.decode().split("\r\n"):
+                key, value = line.split(":", 1)
+                self.send_header(key, value.strip())
+            self.end_headers()
+            self.wfile.write(content)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), GitHttpHandler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/remote.git"
+        # Persist deliberately obsolete credentials. The current invocation must
+        # neither use them nor rewrite this saved URL or the tracked branch.
+        saved_url = url.replace("http://", "http://obsolete:obsolete@")
+        repo.remote("origin").set_url(saved_url)
+        with repo.config_writer() as writer:
+            writer.set_value("protocol.http", "allow", "always")
+            writer.set_value("credential", "helper", "")
+        before_config = Path(repo.git_dir, "config").read_bytes()
+        asset = Asset(
+            repo_uri=url if repo_uri_present else None,
+            repo_name="http-checkout",
+            branch_name="main",
+            username="current-user" if authenticated else None,
+            password="current-password"  # pragma: allowlist secret - loopback fixture only
+            if authenticated
+            else None,
+        )
+        try:
+            result = git_pull(Params(), soar, asset)
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+    assert not isinstance(result, ActionResult), (
+        result.get_message() if isinstance(result, ActionResult) else ""
+    )
+    assert result.branch_name == "feature/topic"
+    assert (
+        Path(repo.working_tree_dir, "fresh.txt").read_text()
+        == "fetched with current transport"
+    )
+    assert repo.head.commit.hexsha == remote.commit("feature/topic").hexsha
+    assert Path(repo.git_dir, "config").read_bytes() == before_config
+    assert requests
+    if authenticated:
+        assert any(authorized for _, authorized in requests)

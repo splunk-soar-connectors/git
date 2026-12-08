@@ -366,7 +366,7 @@ Read only: **False**
 
 PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
-**message** | required | Commit message (Default: committed from splunk soar) | string | |
+**message** | required | Commit message (Default: committed from phantom) | string | |
 **push** | optional | Push to remote after commit | boolean | |
 
 #### Action Output

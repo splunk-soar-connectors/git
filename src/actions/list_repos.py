@@ -42,8 +42,7 @@ class ListReposSummary(ActionOutput):
 def list_repos(params: Params, soar: SOARClient, asset: Asset):
     del asset
     state_dir = app_state_dir()
-    repo_names: set[str] = set()
-    repo_dirs: list[str] = []
+    repositories: dict[str, str] = {}
     try:
         children = [child for child in state_dir.iterdir() if child.is_dir()]
     except FileNotFoundError:
@@ -56,9 +55,8 @@ def list_repos(params: Params, soar: SOARClient, asset: Asset):
             repo_dir = Path(git.Repo(child).git_dir).parent.resolve()
             if not repo_dir.is_relative_to(state_dir.resolve()):
                 continue
-            if repo_dir.name != APP_ID and repo_dir.name not in repo_names:
-                repo_names.add(repo_dir.name)
-                repo_dirs.append(str(repo_dir))
+            if repo_dir.name != APP_ID and repo_dir.name not in repositories:
+                repositories[repo_dir.name] = str(repo_dir)
         except git.exc.InvalidGitRepositoryError:
             continue
         except Exception as exc:
@@ -66,5 +64,8 @@ def list_repos(params: Params, soar: SOARClient, asset: Asset):
                 status=False, message=str(exc), param=params.model_dump()
             )
 
+    repo_names = sorted(repositories)
     soar.set_summary(ListReposSummary(total_repos=len(repo_names)))
-    return ListReposOutput(repos=sorted(repo_names), repo_dirs=repo_dirs)
+    return ListReposOutput(
+        repos=repo_names, repo_dirs=[repositories[name] for name in repo_names]
+    )

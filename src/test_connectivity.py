@@ -46,7 +46,7 @@ def run_test_connectivity(soar: SOARClient, asset: Asset) -> None:
     remote_refs = [
         line.split("\t", 1)[1] for line in refs_text.splitlines() if "\t" in line
     ]
-    if not any(config.branch_name == ref.split("/")[-1] for ref in remote_refs):
+    if f"refs/heads/{config.branch_name}" not in remote_refs:
         soar.set_message("Invalid branch name")
         raise ActionFailure("Invalid branch name")
     soar.set_message("Connectivity test succeeded")

@@ -14,3 +14,7 @@
 * Made SSH key replacement recoverable and restored file contents or symlinks when Add File, Update File, or Delete File cannot stage a change. Recovery data is retained with its location reported if restoration fails.
 * Added the created commit SHA to Git Commit results, including local commits whose push fails, with guidance to retry Git Push.
 * Changed incomplete Delete Repo operations to return failure and include the surviving checkout root in `unable_to_delete`.
+
+* Fixed Test Connectivity validation for slash-delimited branch names and rejected tag-only matches.
+* Git Pull now uses current asset credentials without changing the saved remote or tracking branch, and supports anonymous HTTP(S) repositories.
+* Kept List Repos names aligned with their directory paths and corrected the advertised Git Commit default message.

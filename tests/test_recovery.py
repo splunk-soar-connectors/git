@@ -104,7 +104,7 @@ def test_recovery_keeps_an_observed_concurrent_write_and_original_backup(checkou
     lock = Path(repo.git_dir, "index.lock")
     lock.touch()
     try:
-        with pytest.raises(OSError, match="Recovery files retained"):
+        with pytest.raises(OSError, match="Recovery files retained"):  # noqa: PT012, SIM117 - exercise mutation and rollback together
             with file_change(target, b"our change", recovery_dir=Path(repo.git_dir)):
                 target.write_bytes(b"another writer")
                 repo.index.add(["tracked.txt"])
@@ -267,7 +267,7 @@ def test_restore_permission_failure_retains_original_and_reports_recovery(checko
     lock = Path(repo.git_dir, "index.lock")
     lock.touch()
     try:
-        with pytest.raises(OSError, match="Recovery files retained"):
+        with pytest.raises(OSError, match="Recovery files retained"):  # noqa: PT012, SIM117 - exercise mutation and rollback together
             with file_change(target, b"replacement", recovery_dir=Path(repo.git_dir)):
                 root.chmod(0o500)
                 repo.index.add(["tracked.txt"])

@@ -29,7 +29,7 @@ from ..git_support import (
 
 class GitCommitParams(Params):
     message: str = Param(
-        description="Commit message (Default: committed from splunk soar)",
+        description="Commit message (Default: committed from phantom)",
         default="committed from phantom",
         column_name="Commit Message",
     )
