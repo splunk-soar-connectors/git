@@ -70,6 +70,39 @@ three new file actions, append `/` to protect a path ending in whitespace
 (for example, `folder/ name.txt /`), or prefix `./` when the first component
 starts with whitespace. Returned paths identify the actual repository entry.
 
+## Run Git Command
+
+Runs read-only `status`, `log`, `show`, `diff`, `ls-files`, or `ls-remote` queries.
+`arguments` is a JSON array, for example `["--oneline", "-n", "10"]` for `log`.
+Only the command-specific documented flags are accepted. Revisions use ordinary
+ref/SHA names and `~`, `^`, or range syntax; object paths (`HEAD:file`) and reflog
+selectors are not accepted. Literal checkout paths must follow `--` and cannot
+access Git metadata or escape the checkout.
+
+- `status`: `--short`, `--branch`, `--porcelain`, `--porcelain=v1`, and
+  `--untracked-files=no|normal|all`.
+- `log`: `--oneline`, `--stat`, `--no-merges`, `--all`, `--name-only`,
+  `--name-status`, and `-n N` or `--max-count=N` (1–100; default 20).
+- `show`: `--oneline`, `--stat`, `--name-only`, and `--name-status`.
+- `diff`: `--stat`, `--name-only`, `--name-status`, `--numstat`, `--summary`,
+  `--cached`, and `--staged`.
+- `ls-files`: `--cached`, `--others`, `--exclude-standard`, `--stage`,
+  `--deleted`, and `--modified`.
+- `ls-remote`: `--heads`, `--tags`, `--refs`, and `--symref`; it queries only
+  the asset's HTTP(S) or SSH URL, using current asset credentials. SSH requires
+  an explicit username, the key created by Configure SSH, and a server host key
+  already trusted by the SOAR/broker execution account. It ignores
+  `repo_name` and needs no local checkout. Redirects are disabled.
+
+Local commands reuse the legacy shared checkout namespace. Commands cannot
+change Git configuration, supply a URL/executable/environment, or run external
+filters, diff/text conversion, paging, or recursive submodule queries.
+Execution has a 60-second deadline and a combined 1 MiB stdout/stderr limit.
+Exceeding either limit fails the action and discards incomplete output.
+Completed Git failures return their exit code and sanitized output; validation
+failures have no data rows. Known asset secrets are redacted, but returned
+repository contents may still contain sensitive data.
+
 ### Configuration variables
 
 This table lists the configuration variables required to operate Git. These variables are specified when configuring a Git asset in Splunk SOAR.
@@ -101,7 +134,8 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 [clone repo](#action-clone-repo) - Clone the repo <br>
 [list files](#action-list-files) - List files and directories in a local repository <br>
 [get file](#action-get-file) - Retrieve a local repository file as text or save it to the vault <br>
-[rename file](#action-rename-file) - Rename or move a tracked file in a local repository and stage the change
+[rename file](#action-rename-file) - Rename or move a tracked file in a local repository and stage the change <br>
+[run git command](#action-run-git-command) - Run an approved read-only Git query
 
 ## action: 'test connectivity'
 
@@ -606,6 +640,41 @@ action_result.data.\*.repo_name | string | | |
 action_result.data.\*.repo_dir | string | `file path` | |
 action_result.data.\*.old_file_path | string | `file path` | |
 action_result.data.\*.new_file_path | string | `file path` | |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
+
+## action: 'run git command'
+
+Run an approved read-only Git query
+
+Type: **investigate** <br>
+Read only: **True**
+
+Supports status, log, show, diff, ls-files, and ls-remote with command-specific argument allowlists. Pass arguments as a JSON array; literal checkout paths must follow --. Local commands reuse shared checkouts. ls-remote queries only the asset URL using current asset credentials or its configured SSH key. No caller URLs, configuration, shell, or environment overrides are accepted. History is limited to 100 entries (20 by default), execution to 60 seconds, and combined output to 1 MiB. Exceeding a limit fails and discards incomplete output. No recursive submodule queries, paging, external diff/text conversion, or configured clean filters are run.
+
+#### Action Parameters
+
+PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
+--------- | -------- | ----------- | ---- | --------
+**repo_name** | optional | Local checkout name; defaults to the asset repository. Ignored for ls-remote. | string | |
+**command** | required | Approved read-only Git command | string | |
+**arguments** | required | JSON array of approved arguments, for example ["--oneline", "-n", "10"]. Paths must follow --. | string | |
+
+#### Action Output
+
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.repo_name | string | | |
+action_result.parameter.command | string | | |
+action_result.parameter.arguments | string | | |
+action_result.data.\*.repo_name | string | | |
+action_result.data.\*.command | string | | |
+action_result.data.\*.exit_code | numeric | | |
+action_result.data.\*.stdout | string | | |
+action_result.data.\*.stderr | string | | |
+action_result.data.\*.truncated | boolean | | True False |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 

@@ -20,3 +20,5 @@
 * Kept List Repos names aligned with their directory paths and corrected the advertised Git Commit default message.
 
 * Added inline file contents to the Get File native results table.
+
+* Added Run Git Command for restricted read-only Git queries, with current asset authentication for remote ref queries, bounded execution/output, and native result columns.

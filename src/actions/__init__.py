@@ -23,6 +23,7 @@ from .commit import GitCommitOutput, GitCommitParams, git_commit
 from .delete_clone import DeleteRepoOutput, DeleteRepoParams, delete_clone
 from .delete_file import DeleteFileOutput, DeleteFileParams, delete_file
 from .get_file import GetFileOutput, GetFileParams, get_file
+from .run_git_command import RunGitCommandOutput, RunGitCommandParams, run_git_command
 from .rename_file import RenameFileOutput, RenameFileParams, rename_file
 from .list_files import ListFilesOutput, ListFilesParams, ListFilesSummary, list_files
 from .list_repos import ListReposOutput, ListReposSummary, list_repos
@@ -177,6 +178,16 @@ def register_actions(app: App) -> App:
         read_only=False,
         params_class=RenameFileParams,
         output_class=RenameFileOutput,
+        render_as="table",
+    )
+    app.register_action(
+        run_git_command,
+        description="Run an approved read-only Git query",
+        verbose="Supports status, log, show, diff, ls-files, and ls-remote with command-specific argument allowlists. Pass arguments as a JSON array; literal checkout paths must follow --. Local commands reuse shared checkouts. ls-remote queries only the asset URL using current asset credentials or its configured SSH key. No caller URLs, configuration, shell, or environment overrides are accepted. History is limited to 100 entries (20 by default), execution to 60 seconds, and combined output to 1 MiB. Exceeding a limit fails and discards incomplete output. No recursive submodule queries, paging, external diff/text conversion, or configured clean filters are run.",
+        action_type="investigate",
+        read_only=True,
+        params_class=RunGitCommandParams,
+        output_class=RunGitCommandOutput,
         render_as="table",
     )
     return app

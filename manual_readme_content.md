@@ -59,3 +59,36 @@ SOAR trims leading and trailing whitespace from string parameters. For the
 three new file actions, append `/` to protect a path ending in whitespace
 (for example, `folder/ name.txt /`), or prefix `./` when the first component
 starts with whitespace. Returned paths identify the actual repository entry.
+
+## Run Git Command
+
+Runs read-only `status`, `log`, `show`, `diff`, `ls-files`, or `ls-remote` queries.
+`arguments` is a JSON array, for example `["--oneline", "-n", "10"]` for `log`.
+Only the command-specific documented flags are accepted. Revisions use ordinary
+ref/SHA names and `~`, `^`, or range syntax; object paths (`HEAD:file`) and reflog
+selectors are not accepted. Literal checkout paths must follow `--` and cannot
+access Git metadata or escape the checkout.
+
+- `status`: `--short`, `--branch`, `--porcelain`, `--porcelain=v1`, and
+  `--untracked-files=no|normal|all`.
+- `log`: `--oneline`, `--stat`, `--no-merges`, `--all`, `--name-only`,
+  `--name-status`, and `-n N` or `--max-count=N` (1–100; default 20).
+- `show`: `--oneline`, `--stat`, `--name-only`, and `--name-status`.
+- `diff`: `--stat`, `--name-only`, `--name-status`, `--numstat`, `--summary`,
+  `--cached`, and `--staged`.
+- `ls-files`: `--cached`, `--others`, `--exclude-standard`, `--stage`,
+  `--deleted`, and `--modified`.
+- `ls-remote`: `--heads`, `--tags`, `--refs`, and `--symref`; it queries only
+  the asset's HTTP(S) or SSH URL, using current asset credentials. SSH requires
+  an explicit username, the key created by Configure SSH, and a server host key
+  already trusted by the SOAR/broker execution account. It ignores
+  `repo_name` and needs no local checkout. Redirects are disabled.
+
+Local commands reuse the legacy shared checkout namespace. Commands cannot
+change Git configuration, supply a URL/executable/environment, or run external
+filters, diff/text conversion, paging, or recursive submodule queries.
+Execution has a 60-second deadline and a combined 1 MiB stdout/stderr limit.
+Exceeding either limit fails the action and discards incomplete output.
+Completed Git failures return their exit code and sanitized output; validation
+failures have no data rows. Known asset secrets are redacted, but returned
+repository contents may still contain sensitive data.
