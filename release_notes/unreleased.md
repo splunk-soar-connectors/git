@@ -22,3 +22,5 @@
 * Added inline file contents to the Get File native results table.
 
 * Added Run Git Command for restricted read-only Git queries, with current asset authentication for remote ref queries, bounded execution/output, and native result columns.
+
+* Restored legacy trailing-slash normalization for repository URLs passed to Git.

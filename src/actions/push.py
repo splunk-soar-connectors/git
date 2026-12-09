@@ -23,6 +23,7 @@ from ..git_support import (
     build_git_config,
     current_branch,
     open_repository,
+    push_error_message,
     repository_path,
 )
 
@@ -79,15 +80,7 @@ def git_push(params: GitPushParams, soar: SOARClient, asset: Asset):
         except ActionFailure:
             raise
         except Exception as exc:
-            message = str(exc)
-            if "You may want to first integrate the remote changes" in message:
-                message = "Latest changes are not available in local repo. You may want to do a git pull first before pushing again."
-            elif "Invalid username or password" in message:
-                message = "Authentication failed"
-            else:
-                message = (
-                    f"Error while pushing the repository to remote server: {message}"
-                )
+            message = push_error_message(exc)
             raise ActionFailure(message) from exc
     except ActionFailure as exc:
         return ActionResult(status=False, message=str(exc), param=params.model_dump())

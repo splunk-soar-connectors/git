@@ -466,3 +466,19 @@ def test_pull_uses_current_http_credentials_and_tracking_branch(
     assert requests
     if authenticated:
         assert any(authorized for _, authorized in requests)
+
+
+@pytest.mark.parametrize("suffix", ["", "/", "///"])
+def test_legacy_trailing_slash_normalization_supports_real_repo_operations(
+    state_root, local_remote, soar, suffix
+):
+    remote, _ = local_remote
+    asset = Asset(repo_uri=Path(remote.git_dir).as_uri() + suffix, branch_name="main")
+    run_test_connectivity(soar, asset)
+    cloned = clone_repo(CloneRepoParams(branch="main"), soar, asset)
+    assert cloned.repo_name == "remote_main"
+    repo = git.Repo(cloned.repo_dir)
+    assert repo.remote().url == Path(remote.git_dir).as_uri()
+    assert Path(cloned.repo_dir, "seed.txt").read_text() == "seed\n"
+    assert git_pull(Params(), soar, asset).branch_name == "main"
+    assert asset.repo_uri == Path(remote.git_dir).as_uri() + suffix

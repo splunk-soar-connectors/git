@@ -24,7 +24,7 @@ from soar_sdk.action_results import ActionResult
 
 from src.actions.add_file import AddFileParams, add_file
 from src.actions.clone_repo import CloneRepoParams, clone_repo
-from src.actions.commit import GitCommitParams
+from src.actions.commit import GitCommitParams, git_commit
 from src.actions.delete_clone import DeleteRepoParams
 from src.actions.delete_file import DeleteFileParams, delete_file
 from src.actions.push import GitPushParams, git_push
@@ -278,3 +278,50 @@ def test_restore_permission_failure_retains_original_and_reports_recovery(checko
     finally:
         root.chmod(0o755)
         lock.unlink()
+
+
+@pytest.mark.parametrize(
+    "diagnostic,expected",
+    [
+        (
+            "You may want to first integrate the remote changes",
+            "Latest changes are not available in local repo. You may want to do a git pull first before pushing again.",
+        ),
+        ("Invalid username or password", "Authentication failed"),
+        (
+            "repository policy rejected the update",
+            "Error while pushing the repository to remote server:",
+        ),
+    ],
+)
+def test_commit_and_push_share_diagnostics_and_keep_recovery_results(
+    state_root, local_remote, soar, diagnostic, expected
+):
+    remote, _ = local_remote
+    original = remote.commit("main").hexsha
+    asset = Asset(
+        repo_uri=Path(remote.git_dir).as_uri(),
+        repo_name="push-diagnostics",
+        branch_name="main",
+    )
+    clone_repo(CloneRepoParams(branch="main"), soar, asset)
+    add_file(AddFileParams(file_path="first.txt", contents="first"), soar, asset)
+    git_commit(GitCommitParams(message="first local commit"), soar, asset)
+    hook = Path(remote.git_dir, "hooks", "pre-receive")
+    hook.write_text(f"#!/bin/sh\necho '{diagnostic}' >&2\nexit 1\n")
+    hook.chmod(0o755)
+    pushed = git_push(GitPushParams(), soar, asset)
+    assert pushed.get_status() is False
+    assert pushed.get_message().startswith("Action failure: " + expected)
+    assert pushed.get_data() == []
+    assert pushed.get_param() == GitPushParams().model_dump()
+    add_file(AddFileParams(file_path="second.txt", contents="second"), soar, asset)
+    params = GitCommitParams(message="second local commit", push=True)
+    committed = git_commit(params, soar, asset)
+    assert committed.get_status() is False
+    assert expected in committed.get_message()
+    assert "retry Git Push; do not repeat Git Commit" in committed.get_message()
+    assert committed.get_param() == params.model_dump()
+    repo = git.Repo(state_root / "push-diagnostics")
+    assert committed.get_data()[0]["commit_sha"] == repo.head.commit.hexsha
+    assert remote.commit("main").hexsha == original

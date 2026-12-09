@@ -95,10 +95,9 @@ def authenticated_remote(config: GitConfig) -> str:
             f"ssh -oStrictHostKeyChecking=no -i {key_dir / 'id_rsa'}"
         )
         remote = uri
+    remote = remote.rstrip("/")
     if not config.repo_name:
-        tail = urllib.parse.quote(remote.rstrip("/"), safe=":/?#[]@!$&'()*,;=").rsplit(
-            "/", 1
-        )[-1]
+        tail = urllib.parse.quote(remote, safe=":/?#[]@!$&'()*,;=").rsplit("/", 1)[-1]
         tail = tail[:-4] if tail.endswith(".git") else tail
         config.repo_name = f"{tail}_{config.branch_name}"
     return remote
@@ -150,3 +149,13 @@ def file_bytes(
         except Exception:
             data = data.encode()
     return data
+
+
+def push_error_message(exc: Exception) -> str:
+    """Classify Git push diagnostics without owning action or recovery logic."""
+    message = str(exc)
+    if "You may want to first integrate the remote changes" in message:
+        return "Latest changes are not available in local repo. You may want to do a git pull first before pushing again."
+    if "Invalid username or password" in message:
+        return "Authentication failed"
+    return f"Error while pushing the repository to remote server: {message}"

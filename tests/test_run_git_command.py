@@ -462,3 +462,49 @@ def test_reserved_username_characters_cannot_change_remote_destination(state_roo
     assert parsed.path == "/team/repo.git"
     assert unquote(parsed.username) == "domain/user@name"
     assert env == {}
+
+
+@pytest.mark.parametrize("suffix", ["", "/", "///"])
+def test_http_query_normalizes_trailing_slashes(git_http, state_root, soar, suffix):
+    url, _, _, remote = git_http
+    asset = Asset(repo_uri=f"{url}/public/remote.git{suffix}")
+    config = build_git_config(
+        repo_uri=asset.repo_uri,
+        repo_name=None,
+        branch_name="main",
+        username=None,
+        password=None,
+        access_token=None,
+        asset_id=soar.get_asset_id(),
+    )
+    location, _ = _remote(config)
+    assert location == f"{url}/public/remote.git"
+    result = invoke(soar, asset, "ls-remote", ["--heads"])
+    assert result.get_status(), result.get_message()
+    assert remote.commit("main").hexsha in result.get_data()[0]["stdout"]
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "git@example.invalid:team/repo.git///",
+        "ssh://git@example.invalid/team/repo.git/",
+    ],
+)
+def test_ssh_query_location_uses_legacy_trailing_slash_normalization(
+    state_root, soar, uri
+):
+    directory = state_root / f".ssh-{soar.get_asset_id()}"
+    directory.mkdir()
+    (directory / "id_rsa").touch()
+    config = build_git_config(
+        repo_uri=uri,
+        repo_name=None,
+        branch_name="main",
+        username=None,
+        password=None,
+        access_token=None,
+        asset_id=soar.get_asset_id(),
+    )
+    location, _ = _remote(config)
+    assert location == uri.rstrip("/")

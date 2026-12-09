@@ -292,7 +292,7 @@ def _execute(
 
 
 def _remote(config) -> tuple[str, dict[str, str]]:
-    uri = config.repo_uri or ""
+    uri = (config.repo_uri or "").rstrip("/")
     if any(ord(c) < 32 or ord(c) == 127 for c in unquote(uri)):
         raise ValueError("Invalid asset repository URL")
     parsed = urlsplit(uri)

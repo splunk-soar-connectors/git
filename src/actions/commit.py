@@ -23,6 +23,7 @@ from ..git_support import (
     build_git_config,
     current_branch,
     open_repository,
+    push_error_message,
     repository_path,
 )
 
@@ -92,13 +93,7 @@ def git_commit(params: GitCommitParams, soar: SOARClient, asset: Asset):
             try:
                 repo.git.push()
             except Exception as exc:
-                message = str(exc)
-                if "You may want to first integrate the remote changes" in message:
-                    message = "Latest changes are not available in local repo. You may want to do a git pull first before pushing again."
-                elif "Invalid username or password" in message:
-                    message = "Authentication failed"
-                else:
-                    message = f"Error while pushing the repository to remote server: {message}"
+                message = push_error_message(exc)
                 result = ActionResult(
                     status=False,
                     message=f"Commit {output.commit_sha} was created locally, but push failed: {message}. "
