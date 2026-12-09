@@ -24,7 +24,7 @@ from ..git_support import (
     current_branch,
     open_repository,
     push_error_message,
-    push_auth_options,
+    push_auth_environment,
     repository_path,
 )
 
@@ -92,13 +92,7 @@ def git_commit(params: GitCommitParams, soar: SOARClient, asset: Asset):
         )
         if str(params.push).lower() == "true":
             try:
-                repo.git.execute(
-                    [
-                        repo.git.GIT_PYTHON_GIT_EXECUTABLE,
-                        *push_auth_options(repo, config),
-                        "push",
-                    ]
-                )
+                repo.git.push(env=push_auth_environment(repo, config))
             except Exception as exc:
                 message = push_error_message(exc)
                 result = ActionResult(

@@ -24,7 +24,7 @@ from ..git_support import (
     current_branch,
     open_repository,
     push_error_message,
-    push_auth_options,
+    push_auth_environment,
     repository_path,
 )
 
@@ -75,24 +75,14 @@ def git_push(params: GitPushParams, soar: SOARClient, asset: Asset):
                         "Unable to set upstream while in detached HEAD. Checkout a branch first"
                     )
                 target_branch = params.remote_branch or local_branch
-                repo.git.execute(
-                    [
-                        repo.git.GIT_PYTHON_GIT_EXECUTABLE,
-                        *push_auth_options(repo, config),
-                        "push",
-                        "-u",
-                        remote,
-                        f"{local_branch}:{target_branch}",
-                    ]
+                repo.git.push(
+                    "-u",
+                    remote,
+                    f"{local_branch}:{target_branch}",
+                    env=push_auth_environment(repo, config),
                 )
             else:
-                repo.git.execute(
-                    [
-                        repo.git.GIT_PYTHON_GIT_EXECUTABLE,
-                        *push_auth_options(repo, config),
-                        "push",
-                    ]
-                )
+                repo.git.push(env=push_auth_environment(repo, config))
         except ActionFailure:
             raise
         except Exception as exc:

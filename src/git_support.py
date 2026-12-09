@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 import urllib.parse
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -151,14 +152,21 @@ def file_bytes(
     return data
 
 
-def push_auth_options(repo: git.Repo, config: GitConfig) -> list[str]:
+def push_auth_environment(repo: git.Repo, config: GitConfig) -> dict[str, str]:
     """Rewrite saved HTTP destinations with current credentials for one command.
 
     Git still chooses the remote, push URLs, refspecs and upstream itself. Exact
     URL rewrites avoid persisting secrets or turning a named upstream into a URL.
+    Pass config through the subprocess environment so credentials do not enter
+    GitPython's command-line diagnostics or debug logs.
     SSH and file transports retain their existing behavior.
     """
-    options = []
+    overrides = {}
+    count = int(
+        repo.git.environment().get(
+            "GIT_CONFIG_COUNT", os.environ.get("GIT_CONFIG_COUNT", "0")
+        )
+    )
     with repo.config_reader() as reader:
         for section in reader.sections():
             if not section.startswith('remote "'):
@@ -183,13 +191,20 @@ def push_auth_options(repo: git.Repo, config: GitConfig) -> list[str]:
                         )
                     )
                     if current != saved:
-                        options.extend(["-c", f"url.{current}.insteadOf={saved}"])
-    return options
+                        overrides[f"GIT_CONFIG_KEY_{count}"] = (
+                            f"url.{current}.insteadOf"
+                        )
+                        overrides[f"GIT_CONFIG_VALUE_{count}"] = saved
+                        count += 1
+    if overrides:
+        overrides["GIT_CONFIG_COUNT"] = str(count)
+    return overrides
 
 
 def push_error_message(exc: Exception) -> str:
     """Classify Git push diagnostics without owning action or recovery logic."""
-    message = str(exc)
+    # Remote diagnostics can contain credential-bearing URLs.
+    message = re.sub(r"(https?://)[^\s/@]+@", r"\1***@", str(exc))
     if "You may want to first integrate the remote changes" in message:
         return "Latest changes are not available in local repo. You may want to do a git pull first before pushing again."
     if "Invalid username or password" in message:

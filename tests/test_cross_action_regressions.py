@@ -14,6 +14,7 @@
 """Cross-action regressions using real Git indexes and a smart HTTP server."""
 
 import base64
+import logging
 import os
 import subprocess
 import threading
@@ -313,17 +314,19 @@ def test_new_parent_cleanup_preserves_content_added_during_operation(checkout):
 
 @pytest.mark.parametrize("operation", ["push", "commit"])
 def test_http_push_failure_hides_current_credentials(
-    state_root, soar, http_remote, operation
+    state_root, soar, http_remote, operation, caplog
 ):
     bare, seed, url, attempts, expected = http_remote
     repo = git.Repo.clone_from(
         seed.working_tree_dir, state_root / "rejected", branch="main"
     )
-    repo.remote().set_url(url)
+    saved_secret = uuid4().hex
+    repo.remote().set_url(url.replace("://", f"://obsolete:{saved_secret}@"))
     secret = uuid4().hex
     asset = Asset(repo_name="rejected", username="current", password=secret)
     Path(repo.working_tree_dir, "new").write_text("change")
     repo.index.add(["new"])
+    caplog.set_level(logging.DEBUG, logger="git.cmd")
     if operation == "commit":
         result = git_commit(GitCommitParams(message="recovery", push=True), soar, asset)
     else:
@@ -331,14 +334,20 @@ def test_http_push_failure_hides_current_credentials(
         result = git_push(GitPushParams(), soar, asset)
     assert failed(result)
     assert secret not in result.get_message()
+    saved_credentials_redacted = saved_secret not in result.get_message()
+    assert saved_credentials_redacted
+    logs_redacted = secret not in caplog.text and saved_secret not in caplog.text
+    assert logs_redacted
     if operation == "commit":
         assert repo.head.commit.hexsha in result.get_message()
 
 
 @pytest.mark.parametrize("operation", ["push", "commit"])
-@pytest.mark.parametrize("routing", ["multiple_pushurls", "refspec"])
+@pytest.mark.parametrize(
+    "routing", ["multiple_pushurls", "refspec", "config_environment"]
+)
 def test_push_retains_native_multiple_destinations_and_refspecs(
-    state_root, soar, http_remote, operation, routing
+    state_root, soar, http_remote, operation, routing, monkeypatch
 ):
     bare, seed, url, attempts, expected = http_remote
     repo = git.Repo.clone_from(
@@ -359,9 +368,14 @@ def test_push_retains_native_multiple_destinations_and_refspecs(
             obsolete.replace("remote.git", "second.git"),
         )
         receivers.append((second, "main"))
-    else:
+    elif routing == "refspec":
         repo.git.config("remote.origin.push", "main:published")
         receivers = [(bare, "published")]
+    else:
+        monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+        monkeypatch.setenv("GIT_CONFIG_KEY_0", "remote.origin.push")
+        monkeypatch.setenv("GIT_CONFIG_VALUE_0", "main:environment")
+        receivers = [(bare, "environment")]
     before = repo.git.config("--get-regexp", r"^(remote\.|branch\.|push\.)")
     asset = Asset(repo_name="routing", username="current", password=expected["secret"])
     Path(repo.working_tree_dir, "new").write_text("change")
