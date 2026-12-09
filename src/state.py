@@ -59,10 +59,7 @@ def contained_path(root: Path, name: str) -> Path:
 def repo_file(root: Path, repo_name: str, file_path: str) -> Path:
     """Validate containment without replacing the named entry with its symlink target."""
     repo = contained_path(root, repo_name)
-    candidate = repo / file_path
-    if not candidate.resolve().is_relative_to(repo):
-        raise ValueError("Path outside git repository")
-    return candidate
+    return repository_entry(repo, file_path)
 
 
 def repository_entry(repo: Path, file_path: str, *, allow_root: bool = False) -> Path:
@@ -76,9 +73,44 @@ def repository_entry(repo: Path, file_path: str, *, allow_root: bool = False) ->
     resolved = candidate.resolve()
     if not resolved.is_relative_to(repo) or resolved == repo:
         raise ValueError("Path outside git repository")
-    if ".git" in relative.parts or ".git" in resolved.relative_to(repo).parts:
+    if any(
+        part.casefold() == ".git"
+        for part in (*relative.parts, *resolved.relative_to(repo).parts)
+    ):
         raise ValueError("Cannot access Git metadata")
     return candidate
+
+
+@contextmanager
+def creating_parents(path: Path):
+    """On failure, remove only empty parent directories created by this call."""
+    created = []
+    missing = []
+    parent = path.parent
+    while not parent.exists():
+        missing.append(parent)
+        parent = parent.parent
+    try:
+        for directory in reversed(missing):
+            try:
+                directory.mkdir()
+            except FileExistsError:
+                if not directory.is_dir():
+                    raise
+            else:
+                info = directory.stat()
+                created.append((directory, info.st_dev, info.st_ino))
+        yield
+    except BaseException:
+        for directory, device, inode in reversed(created):
+            try:
+                info = directory.lstat()
+                if (info.st_dev, info.st_ino) == (device, inode):
+                    directory.rmdir()
+            except OSError:
+                # Preserve pre-existing/concurrent content and the original error.
+                pass
+        raise
 
 
 def _entry_state(path: Path) -> tuple | None:

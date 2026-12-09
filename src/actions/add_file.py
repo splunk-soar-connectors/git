@@ -27,7 +27,7 @@ from ..git_support import (
     open_repository,
     repository_path,
 )
-from ..state import file_change, repo_file
+from ..state import creating_parents, file_change, repo_file
 
 
 class AddFileParams(Params):
@@ -86,9 +86,9 @@ def add_file(params: AddFileParams, soar: SOARClient, asset: Asset):
             params.contents,
             container_id=soar.get_executing_container_id(),
         )
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with file_change(
-            target, contents, recovery_dir=Path(repo.git_dir), create=True
+        with (
+            creating_parents(target),
+            file_change(target, contents, recovery_dir=Path(repo.git_dir), create=True),
         ):
             repo.index.add([file_path])
     except ActionFailure as exc:

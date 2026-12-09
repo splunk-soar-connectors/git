@@ -16,6 +16,8 @@ The connector supports HTTP(S) and SSH repositories.
   supply a username and password or an access token with the required repository
   permissions. Tokens take precedence over username/password and are sent with
   the username `x-token-auth`; the repository provider must support that form.
+  Git Pull, Git Push, and Git Commit with push use current asset credentials
+  without updating saved remote URLs.
   See the [GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#personal-access-tokens-classic),
   [GitLab](https://docs.gitlab.com/ee/user/profile/personal_access_tokens.html), and
   [Bitbucket](https://support.atlassian.com/bitbucket-cloud/docs/access-tokens/) token documentation.
@@ -51,8 +53,8 @@ Status use native SDK tables.
 
 ## File handling
 
-List Files, Get File, and Rename File reject Git metadata and paths outside
-the checkout. Their `repo_name` parameter can select another local checkout.
+All file actions reject Git metadata and paths outside the checkout. List Files,
+Get File, and Rename File can select another local checkout using `repo_name`.
 
 - **List Files:** Supports tracked and untracked entries, recursion, entry-type
   filters, and name regex filtering. Patterns are limited to 200 characters and

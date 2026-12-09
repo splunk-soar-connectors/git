@@ -18,7 +18,7 @@ from __future__ import annotations
 import ast
 import os
 import urllib.parse
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import git
@@ -149,6 +149,42 @@ def file_bytes(
         except Exception:
             data = data.encode()
     return data
+
+
+def push_auth_options(repo: git.Repo, config: GitConfig) -> list[str]:
+    """Rewrite saved HTTP destinations with current credentials for one command.
+
+    Git still chooses the remote, push URLs, refspecs and upstream itself. Exact
+    URL rewrites avoid persisting secrets or turning a named upstream into a URL.
+    SSH and file transports retain their existing behavior.
+    """
+    options = []
+    with repo.config_reader() as reader:
+        for section in reader.sections():
+            if not section.startswith('remote "'):
+                continue
+            for option in ("url", "pushurl"):
+                if not reader.has_option(section, option):
+                    continue
+                for saved in reader.get_values(section, option):
+                    parsed = urllib.parse.urlsplit(saved)
+                    if parsed.scheme not in {"http", "https"}:
+                        continue
+                    clean = urllib.parse.urlunsplit(
+                        parsed._replace(netloc=parsed.netloc.rsplit("@", 1)[-1])
+                    )
+                    current = authenticated_remote(
+                        replace(
+                            config,
+                            repo_uri=clean,
+                            username=urllib.parse.quote(config.username, safe="")
+                            if config.username
+                            else None,
+                        )
+                    )
+                    if current != saved:
+                        options.extend(["-c", f"url.{current}.insteadOf={saved}"])
+    return options
 
 
 def push_error_message(exc: Exception) -> str:

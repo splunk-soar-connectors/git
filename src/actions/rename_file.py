@@ -23,7 +23,7 @@ from ..git_support import (
     open_repository,
     repository_path,
 )
-from ..state import repository_entry
+from ..state import creating_parents, repository_entry
 
 
 class RenameFileParams(Params):
@@ -79,8 +79,8 @@ def rename_file(params: RenameFileParams, soar: SOARClient, asset: Asset):
             "--",
             f":(literal){source.relative_to(repo_dir).as_posix()}",
         )
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        repo.git.mv("--", str(source), str(destination))
+        with creating_parents(destination):
+            repo.git.mv("--", str(source), str(destination))
     except Exception as exc:
         return ActionResult(
             status=False,

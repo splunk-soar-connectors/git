@@ -24,3 +24,8 @@
 * Added Run Git Command for restricted read-only Git queries, with current asset authentication for remote ref queries, bounded execution/output, and native result columns.
 
 * Restored legacy trailing-slash normalization for repository URLs passed to Git.
+
+* Fixed Git Push and Git Commit with push to use current HTTP(S) asset credentials for saved remote destinations.
+* Blocked Git metadata access through Add File, Update File, and Delete File, including symlink aliases.
+* Fixed Delete File to stage literal filenames without matching other files and to delete tracked dangling symlinks.
+* Removed newly created empty destination directories when Add File or Rename File fails.

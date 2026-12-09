@@ -66,13 +66,13 @@ def delete_file(params: DeleteFileParams, soar: SOARClient, asset: Asset):
         repo_dir = repository_path(config)
         file_path = params.file_path.strip().strip("/")
         target = repo_file(config.state_dir, config.repo_name or "", file_path)
-        if not target.exists():
+        if not target.exists() and not target.is_symlink():
             raise ActionFailure(
                 f"File '{file_path}' is not present in the local repository"
             )
         with file_change(target, None, recovery_dir=Path(repo.git_dir)):
             try:
-                repo.index.remove([file_path])
+                repo.git.rm("--cached", "--", f":(literal){file_path}")
             except Exception as exc:
                 message = f"Error while deleting the file from local repository: {exc}"
                 if "did not match any files" in str(exc):
