@@ -19,7 +19,7 @@ from soar_sdk.exceptions import ActionFailure
 from soar_sdk.params import Param, Params
 
 from ..asset import Asset
-from ..git_support import authenticated_remote, build_git_config, repository_path
+from ..git_support import build_git_config, repository_path
 
 
 class DeleteRepoParams(Params):
@@ -68,8 +68,6 @@ def delete_clone(params: DeleteRepoParams, soar: SOARClient, asset: Asset):
         branch=params.branch,
     )
     try:
-        if config.repo_uri:
-            authenticated_remote(config)
         repo_dir = repository_path(config)
         if not repo_dir.is_dir():
             raise ActionFailure(f"{config.repo_name} could not be found")

@@ -22,6 +22,7 @@ from .asset import Asset
 from .git_support import (
     authenticated_remote,
     build_git_config,
+    git_transport_environment,
     open_repository,
     repository_path,
 )
@@ -93,7 +94,11 @@ def on_poll(params: GitPollParams, soar: SOARClient, asset: Asset):
                 # Pull the requested branch using the current asset credentials,
                 # rather than an existing checkout's possibly stale upstream.
                 try:
-                    repo.git.pull(remote, config.branch_name)
+                    repo.git.pull(
+                        remote,
+                        config.branch_name,
+                        env=git_transport_environment(config),
+                    )
                 except Exception as exc:
                     # Git exceptions can contain a credential-bearing remote URL.
                     raise ActionFailure(

@@ -21,7 +21,6 @@ from soar_sdk.params import Param, Params
 from ..asset import Asset
 from ..git_support import (
     GitRepositoryError,
-    authenticated_remote,
     build_git_config,
     open_repository,
     repository_path,
@@ -60,8 +59,6 @@ def delete_file(params: DeleteFileParams, soar: SOARClient, asset: Asset):
         asset_id=soar.get_asset_id(),
     )
     try:
-        if config.repo_uri:
-            authenticated_remote(config)
         repo = open_repository(config)
         repo_dir = repository_path(config)
         file_path = params.file_path.strip().strip("/")

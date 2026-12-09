@@ -18,7 +18,6 @@ from soar_sdk.params import Param, Params
 
 from ..asset import Asset
 from ..git_support import (
-    authenticated_remote,
     build_git_config,
     open_repository,
     repository_path,
@@ -60,8 +59,6 @@ def rename_file(params: RenameFileParams, soar: SOARClient, asset: Asset):
         asset_id=soar.get_asset_id(),
     )
     try:
-        if config.repo_uri:
-            authenticated_remote(config)
         repo = open_repository(config)
         repo_dir = repository_path(config)
         source = repository_entry(repo_dir, params.old_file_path)

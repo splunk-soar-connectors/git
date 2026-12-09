@@ -19,8 +19,8 @@ from soar_sdk.params import Param, Params
 from ..asset import Asset
 from ..git_support import (
     GitRepositoryError,
-    authenticated_remote,
     build_git_config,
+    git_transport_environment,
     current_branch,
     open_repository,
     push_error_message,
@@ -62,11 +62,13 @@ def git_push(params: GitPushParams, soar: SOARClient, asset: Asset):
         asset_id=soar.get_asset_id(),
     )
     try:
-        if config.repo_uri:
-            authenticated_remote(config)
         repo = open_repository(config)
         repo_dir = repository_path(config)
         try:
+            environment = {
+                **git_transport_environment(config),
+                **push_auth_environment(repo, config),
+            }
             if str(params.set_upstream).lower() == "true":
                 remote = params.remote or "origin"
                 local_branch = repo.git.rev_parse("--abbrev-ref", "HEAD").strip()
@@ -79,10 +81,10 @@ def git_push(params: GitPushParams, soar: SOARClient, asset: Asset):
                     "-u",
                     remote,
                     f"{local_branch}:{target_branch}",
-                    env=push_auth_environment(repo, config),
+                    env=environment,
                 )
             else:
-                repo.git.push(env=push_auth_environment(repo, config))
+                repo.git.push(env=environment)
         except ActionFailure:
             raise
         except Exception as exc:

@@ -19,8 +19,8 @@ from soar_sdk.params import Param, Params
 from ..asset import Asset
 from ..git_support import (
     GitRepositoryError,
-    authenticated_remote,
     build_git_config,
+    git_transport_environment,
     current_branch,
     open_repository,
     push_error_message,
@@ -62,8 +62,6 @@ def git_commit(params: GitCommitParams, soar: SOARClient, asset: Asset):
         asset_id=soar.get_asset_id(),
     )
     try:
-        if config.repo_uri:
-            authenticated_remote(config)
         repo = open_repository(config)
         repo_dir = repository_path(config)
         identity = asset.username or "default"
@@ -75,7 +73,7 @@ def git_commit(params: GitCommitParams, soar: SOARClient, asset: Asset):
             writer.set_value("user", "name", identity)
             writer.set_value("user", "email", identity)
         try:
-            repo.git.commit(m=params.message)
+            repo.git.commit(m=params.message, env=git_transport_environment(config))
         except Exception as exc:
             message = (
                 "Nothing to commit, working directory clean."
@@ -92,7 +90,12 @@ def git_commit(params: GitCommitParams, soar: SOARClient, asset: Asset):
         )
         if str(params.push).lower() == "true":
             try:
-                repo.git.push(env=push_auth_environment(repo, config))
+                repo.git.push(
+                    env={
+                        **git_transport_environment(config),
+                        **push_auth_environment(repo, config),
+                    }
+                )
             except Exception as exc:
                 message = push_error_message(exc)
                 result = ActionResult(

@@ -23,6 +23,7 @@ from ..git_support import (
     GitRepositoryError,
     authenticated_remote,
     build_git_config,
+    git_transport_environment,
     current_branch,
     open_repository,
     repository_path,
@@ -52,8 +53,6 @@ def git_pull(params: Params, soar: SOARClient, asset: Asset):
         asset_id=soar.get_asset_id(),
     )
     try:
-        if config.repo_uri:
-            authenticated_remote(config)
         repo = open_repository(config)
         tracking = repo.active_branch.tracking_branch()
         if tracking is None:
@@ -74,7 +73,9 @@ def git_pull(params: Params, soar: SOARClient, asset: Asset):
         try:
             # Use the tracked branch with current credentials for this invocation;
             # leave the persisted remote and branch configuration untouched.
-            response = repo.git.pull(remote, tracking.remote_head)
+            response = repo.git.pull(
+                remote, tracking.remote_head, env=git_transport_environment(config)
+            )
         except Exception as exc:
             message = str(exc)
             if "You have not concluded your merge" in message:

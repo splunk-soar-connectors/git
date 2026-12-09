@@ -22,6 +22,7 @@ from ..git_support import (
     GitRepositoryError,
     authenticated_remote,
     build_git_config,
+    git_transport_environment,
     repository_path,
 )
 
@@ -73,7 +74,12 @@ def clone_repo(params: CloneRepoParams, soar: SOARClient, asset: Asset):
         remote = authenticated_remote(config)
         repo_dir = repository_path(config)
         try:
-            git.Repo.clone_from(remote, to_path=repo_dir, branch=config.branch_name)
+            git.Repo.clone_from(
+                remote,
+                to_path=repo_dir,
+                branch=config.branch_name,
+                env=git_transport_environment(config),
+            )
         except Exception as exc:
             message = str(exc).replace(asset.password or "\0", "***")
             if "Repository not found" in message:

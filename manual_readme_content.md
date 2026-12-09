@@ -14,7 +14,8 @@ The connector supports HTTP(S) and SSH repositories.
 - **SSH:** Include the SSH username in the URL, for example
   `git@example.com:team/repo.git`. Run **configure ssh**, then register its public
   key with the repository provider. The asset's username, password, and access
-  token fields are ignored for SSH.
+  token fields are ignored for SSH. Each Git invocation selects the executing
+  asset's SSH key, including when `repo_name` reuses a saved SSH checkout.
 
 To supply an existing private key, place it at
 `<state_dir>/.ssh-<asset_id>/id_rsa`, owned by the account running the connector

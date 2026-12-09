@@ -29,3 +29,5 @@
 * Blocked Git metadata access through Add File, Update File, and Delete File, including symlink aliases.
 * Fixed Delete File to stage literal filenames without matching other files and to delete tracked dangling symlinks.
 * Removed newly created empty destination directories when Add File or Rename File fails.
+
+* Isolated SSH key selection for each Git invocation, including saved SSH remotes, to prevent cross-asset command reuse in shared Python hosts.

@@ -16,7 +16,11 @@ from soar_sdk.abstract import SOARClient
 from soar_sdk.exceptions import ActionFailure
 
 from .asset import Asset
-from .git_support import authenticated_remote, build_git_config
+from .git_support import (
+    authenticated_remote,
+    build_git_config,
+    git_transport_environment,
+)
 
 
 def run_test_connectivity(soar: SOARClient, asset: Asset) -> None:
@@ -32,7 +36,9 @@ def run_test_connectivity(soar: SOARClient, asset: Asset) -> None:
     soar.set_message("Querying to verify the repo URI")
     try:
         remote = authenticated_remote(config)
-        refs_text = git.cmd.Git().ls_remote(remote)
+        refs_text = git.cmd.Git().ls_remote(
+            remote, env=git_transport_environment(config)
+        )
     except Exception as exc:
         if not config.repo_uri:
             diagnostic = "You haven't added a repo URI to test connectivity to.  Only 'clone repo' with a provided repo URL will work!"

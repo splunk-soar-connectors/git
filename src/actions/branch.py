@@ -19,7 +19,6 @@ from soar_sdk.params import Param, Params
 from ..asset import Asset
 from ..git_support import (
     GitRepositoryError,
-    authenticated_remote,
     build_git_config,
     current_branch,
     open_repository,
@@ -57,8 +56,6 @@ def git_checkout(params: GitCheckoutParams, soar: SOARClient, asset: Asset):
         asset_id=soar.get_asset_id(),
     )
     try:
-        if config.repo_uri:
-            authenticated_remote(config)
         repo = open_repository(config)
         repo_dir = repository_path(config)
         try:

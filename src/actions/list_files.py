@@ -22,7 +22,6 @@ from soar_sdk.params import Param, Params
 
 from ..asset import Asset
 from ..git_support import (
-    authenticated_remote,
     build_git_config,
     open_repository,
     repository_path,
@@ -77,8 +76,6 @@ def list_files(params: ListFilesParams, soar: SOARClient, asset: Asset):
         asset_id=soar.get_asset_id(),
     )
     try:
-        if config.repo_uri:
-            authenticated_remote(config)
         repo = open_repository(config)
         repo_dir = repository_path(config)
         search_dir = repository_entry(repo_dir, params.file_path or "", allow_root=True)

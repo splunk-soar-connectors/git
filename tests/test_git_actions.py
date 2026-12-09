@@ -482,3 +482,97 @@ def test_legacy_trailing_slash_normalization_supports_real_repo_operations(
     assert Path(cloned.repo_dir, "seed.txt").read_text() == "seed\n"
     assert git_pull(Params(), soar, asset).branch_name == "main"
     assert asset.repo_uri == Path(remote.git_dir).as_uri() + suffix
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "git@example.invalid:team/repo.git/",
+        "ssh://git@example.invalid/team/repo.git/",
+        "https://example.invalid/team/repo.git/",
+    ],
+)
+def test_remote_resolution_and_transport_do_not_mutate_process_environment(
+    state_root, monkeypatch, uri
+):
+    import os
+    import shlex
+    from src.git_support import (
+        GitConfig,
+        authenticated_remote,
+        git_transport_environment,
+        repository_path,
+    )
+
+    monkeypatch.setenv("GIT_SSH_COMMAND", "prior-asset-command")
+    monkeypatch.setenv("GIT_SSH_VARIANT", "prior-variant")
+    config = GitConfig(
+        repo_uri=uri,
+        repo_name=None,
+        branch_name="main",
+        asset_id="202",
+        state_dir=state_root,
+    )
+    before = dict(os.environ)
+    assert authenticated_remote(config) == uri.rstrip("/")
+    environment = git_transport_environment(config)
+    assert config.repo_name == "repo_main"
+    assert repository_path(config) == state_root / "repo_main"
+    assert shlex.split(environment["GIT_SSH_COMMAND"]) == [
+        "ssh",
+        "-oStrictHostKeyChecking=no",
+        "-i",
+        str(state_root / ".ssh-202" / "id_rsa"),
+    ]
+    assert environment["GIT_SSH_VARIANT"] == "ssh"
+    assert os.environ == before
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "status",
+        "branch",
+        "add",
+        "update",
+        "delete",
+        "get",
+        "list",
+        "rename",
+        "delete_repo",
+    ],
+)
+def test_local_actions_with_ssh_uri_preserve_ssh_environment(
+    checkout, soar, monkeypatch, operation
+):
+    import os
+    from src.actions.get_file import GetFileParams, get_file
+    from src.actions.list_files import ListFilesParams, list_files
+    from src.actions.rename_file import RenameFileParams, rename_file
+
+    _, asset = checkout
+    asset.repo_uri = "git@example.invalid:team/repo.git"
+    operations = {
+        "status": (git_status, Params()),
+        "branch": (git_checkout, GitCheckoutParams(branch_name="feature")),
+        "add": (add_file, AddFileParams(file_path="new/file.txt", contents="added")),
+        "update": (
+            update_file,
+            UpdateFileParams(file_path="tracked.txt", contents="updated"),
+        ),
+        "delete": (delete_file, DeleteFileParams(file_path="tracked.txt")),
+        "get": (get_file, GetFileParams(file_path="tracked.txt")),
+        "list": (list_files, ListFilesParams()),
+        "rename": (
+            rename_file,
+            RenameFileParams(old_file_path="tracked.txt", new_file_path="renamed.txt"),
+        ),
+        "delete_repo": (delete_clone, DeleteRepoParams()),
+    }
+    monkeypatch.setenv("GIT_SSH_COMMAND", "prior-asset-command")
+    names = ("GIT_SSH_COMMAND", "GIT_SSH_VARIANT", "SSH_AUTH_SOCK")
+    before = {name: os.environ.get(name) for name in names}
+    action, params = operations[operation]
+    result = action(params, soar, asset)
+    assert not isinstance(result, ActionResult) or result.get_status()
+    assert {name: os.environ.get(name) for name in names} == before

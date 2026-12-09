@@ -18,6 +18,7 @@ from __future__ import annotations
 import ast
 import os
 import re
+import shlex
 import urllib.parse
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -75,7 +76,7 @@ def build_git_config(
 
 
 def authenticated_remote(config: GitConfig) -> str:
-    """Build a Git remote URL and configure SSH key use when appropriate."""
+    """Build a remote URL without changing the process's SSH environment."""
     uri = config.repo_uri
     if not uri:
         raise ValueError("You must provide valid repo URI.")
@@ -91,21 +92,37 @@ def authenticated_remote(config: GitConfig) -> str:
         remote = f"{parsed.scheme}://{auth}@{netloc}{parsed.path}" if auth else uri
     else:
         config.ssh = True
-        key_dir = contained_path(config.state_dir, f".ssh-{config.asset_id}")
-        os.environ["GIT_SSH_COMMAND"] = (
-            f"ssh -oStrictHostKeyChecking=no -i {key_dir / 'id_rsa'}"
-        )
         remote = uri
     remote = remote.rstrip("/")
     if not config.repo_name:
-        tail = urllib.parse.quote(remote, safe=":/?#[]@!$&'()*,;=").rsplit("/", 1)[-1]
-        tail = tail[:-4] if tail.endswith(".git") else tail
-        config.repo_name = f"{tail}_{config.branch_name}"
+        config.repo_name = repository_name(remote, config.branch_name)
     return remote
+
+
+def repository_name(uri: str, branch: str) -> str:
+    """Derive the legacy checkout name without preparing authentication."""
+    tail = urllib.parse.quote(uri.rstrip("/"), safe=":/?#[]@!$&'()*,;=").rsplit("/", 1)[
+        -1
+    ]
+    tail = tail[:-4] if tail.endswith(".git") else tail
+    return f"{tail}_{branch}"
+
+
+def git_transport_environment(config: GitConfig) -> dict[str, str]:
+    """Select this asset's SSH key for a Git child, including saved SSH remotes."""
+    key = contained_path(config.state_dir, f".ssh-{config.asset_id}") / "id_rsa"
+    return {
+        "GIT_SSH_COMMAND": shlex.join(
+            ["ssh", "-oStrictHostKeyChecking=no", "-i", str(key)]
+        ),
+        "GIT_SSH_VARIANT": "ssh",
+    }
 
 
 def repository_path(config: GitConfig) -> Path:
     try:
+        if not config.repo_name and config.repo_uri:
+            config.repo_name = repository_name(config.repo_uri, config.branch_name)
         if not config.repo_name:
             raise ValueError("Repository name is unavailable")
         return contained_path(config.state_dir, config.repo_name)
