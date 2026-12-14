@@ -62,7 +62,7 @@ repos:
         exclude: "README.md"
   # Central hooks
   - repo: https://github.com/phantomcyber/dev-cicd-tools
-    rev: v2.1.0
+    rev: v2.1.4
     hooks:
       - id: build-docs
         language: python
@@ -73,9 +73,10 @@ repos:
         additional_dependencies: ["local-hooks"]
         args: ['.']
       - id: notice-file
-        language: python
-        additional_dependencies: ["local-hooks"]
-        args: ['.']
+        # SDK 8.0.2 omits bundled tooling licenses unless --with-system is set.
+        entry: uv run --locked python -m tools.generate_notice
+        language: system
+        args: []
       - id: release-notes
         language: python
         additional_dependencies: ["local-hooks"]
