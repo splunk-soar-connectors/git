@@ -169,10 +169,12 @@ def file_bytes(
     return data
 
 
-def push_auth_environment(repo: git.Repo, config: GitConfig) -> dict[str, str]:
+def remote_auth_environment(
+    repo: git.Repo, config: GitConfig, *, include_push_urls: bool = True
+) -> dict[str, str]:
     """Rewrite saved HTTP destinations with current credentials for one command.
 
-    Git still chooses the remote, push URLs, refspecs and upstream itself. Exact
+    Git still chooses the remote, fetch/push URLs, refspecs and upstream itself. Exact
     URL rewrites avoid persisting secrets or turning a named upstream into a URL.
     Pass config through the subprocess environment so credentials do not enter
     GitPython's command-line diagnostics or debug logs.
@@ -188,7 +190,7 @@ def push_auth_environment(repo: git.Repo, config: GitConfig) -> dict[str, str]:
         for section in reader.sections():
             if not section.startswith('remote "'):
                 continue
-            for option in ("url", "pushurl"):
+            for option in ("url", "pushurl") if include_push_urls else ("url",):
                 if not reader.has_option(section, option):
                     continue
                 for saved in reader.get_values(section, option):

@@ -31,3 +31,5 @@
 * Removed newly created empty destination directories when Add File or Rename File fails.
 
 * Isolated SSH key selection for each Git invocation, including saved SSH remotes, to prevent cross-asset command reuse in shared Python hosts.
+
+* Fixed Git Pull to fetch the active branch's configured upstream while refreshing asset credentials.

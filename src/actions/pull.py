@@ -11,8 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from urllib.parse import urlsplit, urlunsplit
-
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import ActionOutput, ActionResult, OutputField
 from soar_sdk.exceptions import ActionFailure
@@ -21,12 +19,12 @@ from soar_sdk.params import Params
 from ..asset import Asset
 from ..git_support import (
     GitRepositoryError,
-    authenticated_remote,
     build_git_config,
     git_transport_environment,
     current_branch,
     open_repository,
     repository_path,
+    remote_auth_environment,
 )
 
 
@@ -58,23 +56,16 @@ def git_pull(params: Params, soar: SOARClient, asset: Asset):
         if tracking is None:
             raise ActionFailure("The current branch has no upstream configured")
         remote_name = tracking.remote_name
-        if not config.repo_uri:
-            # A repo-name-only asset may reuse the saved location, but never its
-            # embedded HTTPS credentials after the asset credentials change.
-            saved_url = repo.remote(remote_name).url
-            parsed = urlsplit(saved_url)
-            config.repo_uri = (
-                urlunsplit(parsed._replace(netloc=parsed.netloc.rsplit("@", 1)[-1]))
-                if parsed.scheme in {"http", "https"}
-                else saved_url
-            )
-        remote = authenticated_remote(config)
         repo_dir = repository_path(config)
         try:
-            # Use the tracked branch with current credentials for this invocation;
-            # leave the persisted remote and branch configuration untouched.
+            # Keep Git's configured fetch remote, refspec and upstream selection;
+            # refresh credentials only for this child, without rewriting saved URLs.
             response = repo.git.pull(
-                remote, tracking.remote_head, env=git_transport_environment(config)
+                remote_name,
+                env={
+                    **git_transport_environment(config),
+                    **remote_auth_environment(repo, config, include_push_urls=False),
+                },
             )
         except Exception as exc:
             message = str(exc)

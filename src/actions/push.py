@@ -24,7 +24,7 @@ from ..git_support import (
     current_branch,
     open_repository,
     push_error_message,
-    push_auth_environment,
+    remote_auth_environment,
     repository_path,
 )
 
@@ -67,7 +67,7 @@ def git_push(params: GitPushParams, soar: SOARClient, asset: Asset):
         try:
             environment = {
                 **git_transport_environment(config),
-                **push_auth_environment(repo, config),
+                **remote_auth_environment(repo, config),
             }
             if str(params.set_upstream).lower() == "true":
                 remote = params.remote or "origin"

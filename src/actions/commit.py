@@ -24,7 +24,7 @@ from ..git_support import (
     current_branch,
     open_repository,
     push_error_message,
-    push_auth_environment,
+    remote_auth_environment,
     repository_path,
 )
 
@@ -93,7 +93,7 @@ def git_commit(params: GitCommitParams, soar: SOARClient, asset: Asset):
                 repo.git.push(
                     env={
                         **git_transport_environment(config),
-                        **push_auth_environment(repo, config),
+                        **remote_auth_environment(repo, config),
                     }
                 )
             except Exception as exc:

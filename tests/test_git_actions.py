@@ -351,10 +351,17 @@ def test_connectivity_matches_exact_branch_ref(local_remote, soar, branch, valid
 
 
 @pytest.mark.parametrize(
-    "authenticated,repo_uri_present", [(False, True), (True, True), (True, False)]
+    "authenticated,asset_destination",
+    [
+        (False, "matching"),
+        (True, "matching"),
+        (True, "absent"),
+        (False, "different"),
+        (True, "different"),
+    ],
 )
 def test_pull_uses_current_http_credentials_and_tracking_branch(
-    state_root, local_remote, soar, monkeypatch, authenticated, repo_uri_present
+    state_root, local_remote, soar, monkeypatch, authenticated, asset_destination
 ):
     import base64
     import os
@@ -368,6 +375,11 @@ def test_pull_uses_current_http_credentials_and_tracking_branch(
     seed.git.push("origin", "main:refs/heads/feature/topic")
     repo = git.Repo.clone_from(
         remote.git_dir, state_root / "http-checkout", branch="feature/topic"
+    )
+    # The asset URL may identify the checkout's original source while the
+    # active branch tracks a different remote. Advance only the tracked source.
+    git.Repo.clone_from(
+        remote.git_dir, Path(remote.git_dir).parent / "decoy.git", bare=True
     )
     seed.git.checkout("feature/topic")
     Path(seed.working_tree_dir, "fresh.txt").write_text(
@@ -434,13 +446,23 @@ def test_pull_uses_current_http_credentials_and_tracking_branch(
         # Persist deliberately obsolete credentials. The current invocation must
         # neither use them nor rewrite this saved URL or the tracked branch.
         saved_url = url.replace("http://", "http://obsolete:obsolete@")
-        repo.remote("origin").set_url(saved_url)
+        tracked_remote = "upstream" if asset_destination == "different" else "origin"
+        if tracked_remote != "origin":
+            repo.remote("origin").rename(tracked_remote)
+            repo.create_remote("origin", url.replace("/remote.git", "/decoy.git"))
+        repo.remote(tracked_remote).set_url(saved_url)
         with repo.config_writer() as writer:
             writer.set_value("protocol.http", "allow", "always")
             writer.set_value("credential", "helper", "")
         before_config = Path(repo.git_dir, "config").read_bytes()
         asset = Asset(
-            repo_uri=url if repo_uri_present else None,
+            repo_uri=(
+                url.replace("/remote.git", "/decoy.git")
+                if asset_destination == "different"
+                else url
+            )
+            if asset_destination != "absent"
+            else None,
             repo_name="http-checkout",
             branch_name="main",
             username="current-user" if authenticated else None,
@@ -462,6 +484,8 @@ def test_pull_uses_current_http_credentials_and_tracking_branch(
         == "fetched with current transport"
     )
     assert repo.head.commit.hexsha == remote.commit("feature/topic").hexsha
+    assert repo.active_branch.tracking_branch().commit.hexsha == repo.head.commit.hexsha
+    assert repo.active_branch.tracking_branch().remote_name == tracked_remote
     assert Path(repo.git_dir, "config").read_bytes() == before_config
     assert requests
     if authenticated:
