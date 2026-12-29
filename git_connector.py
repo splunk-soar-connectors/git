@@ -110,7 +110,9 @@ class GitConnector(BaseConnector):
                     auth_part = None
 
                 if auth_part:
-                    self.modified_repo_uri = f"{parse_result.scheme}://{auth_part}@{clean_netloc}{parse_result.path}"
+                    self.modified_repo_uri = (
+                        f"{parse_result.scheme}://{auth_part}@{clean_netloc}{parse_result.path}"
+                    )
                 else:
                     self.modified_repo_uri = self.repo_uri
             else:
@@ -129,7 +131,9 @@ class GitConnector(BaseConnector):
             temp_repo_name = quoted_uri.rsplit("/", 1)[1]
 
             # remove .git from the end
-            temp_repo_name = temp_repo_name[:-4] if temp_repo_name.endswith(".git") else temp_repo_name
+            temp_repo_name = (
+                temp_repo_name[:-4] if temp_repo_name.endswith(".git") else temp_repo_name
+            )
             self.repo_name = self.repo_name or f"{temp_repo_name}_{self.branch_name}"
         except Exception:
             return phantom.APP_ERROR
@@ -267,14 +271,18 @@ class GitConnector(BaseConnector):
         if action in ["update", "add"]:
             if vault_id:
                 try:
-                    status, message, vault_file_info = phantom_rules.vault_info(vault_id=vault_id, container_id=self.get_container_id())
+                    status, message, vault_file_info = phantom_rules.vault_info(
+                        vault_id=vault_id, container_id=self.get_container_id()
+                    )
                 except Exception as e:
                     self.debug_print(f"Exception : {e}")
                     return action_result.set_status(phantom.APP_ERROR)
 
                 if not status:
                     self.debug_print(f"Unable to get vault_info: {message}")
-                    return action_result.set_status(phantom.APP_ERROR, f"Unable to get vault_info: {message}")
+                    return action_result.set_status(
+                        phantom.APP_ERROR, f"Unable to get vault_info: {message}"
+                    )
 
                 try:
                     vault_file_path = Path(next(iter(vault_file_info)).get("path"))
@@ -315,7 +323,9 @@ class GitConnector(BaseConnector):
                     message = f"File '{file_path}' does not exists in the local repository"
                 return action_result.set_status(phantom.APP_ERROR, status_message=message)
 
-        action_result.add_data({"repo_name": self.repo_name, "repo_dir": str(repo_dir), "file_path": file_path})
+        action_result.add_data(
+            {"repo_name": self.repo_name, "repo_dir": str(repo_dir), "file_path": file_path}
+        )
 
         message = "File '{}' {}ed successfully".format(file_path, action.rstrip("e"))
 
@@ -370,7 +380,9 @@ class GitConnector(BaseConnector):
 
         return self._file_interaction(action_result, "add", file_path, contents, vault_id)
 
-    def push(self, repo, action_result, remote=None, remote_branch=None, set_upstream: bool = False):
+    def push(
+        self, repo, action_result, remote=None, remote_branch=None, set_upstream: bool = False
+    ):
         """Push git local git repo into remote repository.
 
         :param repo: Repo name to push
@@ -429,7 +441,10 @@ class GitConnector(BaseConnector):
 
         commit_identity = self.username if self.username else "default"
         if any(character in commit_identity for character in ("\n", "\r", "\0", "[")):
-            return action_result.set_status(phantom.APP_ERROR, "Username contains characters that are unsafe for Git configuration")
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                "Username contains characters that are unsafe for Git configuration",
+            )
 
         # config local user for commit
         with repo.config_writer() as writer:
@@ -486,7 +501,13 @@ class GitConnector(BaseConnector):
         remote_branch = param.get("remote_branch")
         set_upstream = str(param.get("set_upstream", False)).lower() == "true"
 
-        response = self.push(repo, action_result, remote=remote, remote_branch=remote_branch, set_upstream=set_upstream)
+        response = self.push(
+            repo,
+            action_result,
+            remote=remote,
+            remote_branch=remote_branch,
+            set_upstream=set_upstream,
+        )
 
         if phantom.is_fail(response):
             return action_result.get_status()
@@ -593,7 +614,9 @@ class GitConnector(BaseConnector):
         self.save_progress(f"In action handler for: {self.get_action_identifier()}")
         action_result = self.add_action_result(ActionResult(dict(param)))
 
-        res_status, response, current_branch = self.__git_pull(action_result=action_result, param=param)
+        res_status, response, current_branch = self.__git_pull(
+            action_result=action_result, param=param
+        )
 
         if phantom.is_fail(res_status):
             return action_result.get_status()
@@ -734,7 +757,11 @@ class GitConnector(BaseConnector):
             message = "You must provide valid repo URI."
             return action_result.set_status(phantom.APP_ERROR, message)
 
-        response = {"repo_name": self.repo_name, "repo_dir": str(repo_dir), "branch_name": self.branch_name}
+        response = {
+            "repo_name": self.repo_name,
+            "repo_dir": str(repo_dir),
+            "branch_name": self.branch_name,
+        }
         action_result.add_data(response)
 
         return action_result.get_status()
@@ -788,10 +815,14 @@ class GitConnector(BaseConnector):
         pub_key_vault_path = ssh_key_dir / "id_rsa.pub_vault"
         pub_key_vault_path.write_bytes(pub_key)
         status, message, _vault_id = phantom_rules.vault_add(
-            container=self.get_container_id(), file_location=str(pub_key_vault_path), file_name="id_rsa.pub"
+            container=self.get_container_id(),
+            file_location=str(pub_key_vault_path),
+            file_name="id_rsa.pub",
         )
         if not status:
-            return action_result.set_status(phantom.APP_ERROR, f"Error adding file to vault: {message}")
+            return action_result.set_status(
+                phantom.APP_ERROR, f"Error adding file to vault: {message}"
+            )
 
         return action_result.set_status(phantom.APP_SUCCESS, f"Rsa pub key: {pub_key.decode()}")
 
@@ -811,13 +842,19 @@ class GitConnector(BaseConnector):
             message = f"Error in git status: {e!s}"
             return action_result.set_status(phantom.APP_ERROR, message), message, None
 
-        return action_result.set_status(phantom.APP_SUCCESS, status_str), status_str, status_porcelain
+        return (
+            action_result.set_status(phantom.APP_SUCCESS, status_str),
+            status_str,
+            status_porcelain,
+        )
 
     def _git_status(self, param):
         self.save_progress(f"In action handler for: {self.get_action_identifier()}")
         action_result = self.add_action_result(ActionResult(dict(param)))
 
-        resp_status, status_str, status_porcelain = self.__git_status(action_result=action_result, param=param)
+        resp_status, status_str, status_porcelain = self.__git_status(
+            action_result=action_result, param=param
+        )
 
         if phantom.is_fail(resp_status):
             return action_result.set_status(phantom.APP_ERROR, status_str)
@@ -926,7 +963,9 @@ class GitConnector(BaseConnector):
 
         action_result = self.add_action_result(phantom.ActionResult(param))
 
-        resp_status, _status_str, _status_porcelain = self.__git_status(action_result=action_result, param=param)
+        resp_status, _status_str, _status_porcelain = self.__git_status(
+            action_result=action_result, param=param
+        )
         if phantom.is_fail(resp_status):
             clone_res = self.__clone_repo(action_result=action_result, param=param)
             if phantom.is_fail(clone_res):
