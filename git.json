@@ -26,9 +26,9 @@
     "product_vendor": "Generic",
     "product_name": "Git",
     "product_version_regex": ".*",
-    "min_phantom_version": "6.3.0",
+    "min_phantom_version": "7.0.0",
     "fips_compliant": true,
-    "python_version": "3.9, 3.13",
+    "python_version": "3.13",
     "logo": "logo_git.svg",
     "logo_dark": "logo_git_dark.svg",
     "latest_tested_versions": [
@@ -1446,31 +1446,6 @@
             "versions": "EQ(*)"
         }
     ],
-    "pip39_dependencies": {
-        "wheel": [
-            {
-                "module": "gitdb",
-                "input_file": "wheels/py3/gitdb-4.0.12-py3-none-any.whl"
-            },
-            {
-                "module": "gitpython",
-                "input_file": "wheels/py3/gitpython-3.1.59-py3-none-any.whl"
-            },
-            {
-                "module": "pycryptodomex",
-                "input_file": "wheels/py3/pycryptodomex-3.20.0-cp35-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
-                "input_file_aarch64": "wheels/py3/pycryptodomex-3.20.0-cp35-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
-            },
-            {
-                "module": "smmap",
-                "input_file": "wheels/py3/smmap-5.0.3-py3-none-any.whl"
-            },
-            {
-                "module": "typing_extensions",
-                "input_file": "wheels/py3/typing_extensions-4.16.0-py3-none-any.whl"
-            }
-        ]
-    },
     "pip313_dependencies": {
         "wheel": [
             {
