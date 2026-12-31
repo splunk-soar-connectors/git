@@ -1,7 +1,7 @@
 # Git
 
 Publisher: Splunk <br>
-Connector Version: 6.1.1 <br>
+Connector Version: 6.1.2 <br>
 Product Vendor: Generic <br>
 Product Name: Git <br>
 Minimum Product Version: 7.0.0
