@@ -1,4 +1,4 @@
-# File: git_connector.py
+# This source file is git_connector.py.
 #
 # Copyright (c) 2017-2026 Splunk Inc.
 #

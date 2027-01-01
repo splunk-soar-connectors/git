@@ -1,4 +1,4 @@
-# File: git_view.py
+# This source file is git_view.py.
 #
 # Copyright (c) 2017-2026 Splunk Inc.
 #
